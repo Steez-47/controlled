@@ -1,0 +1,37 @@
+[package]
+name = "controlled-daemon"
+description = "Local HTTP + WebSocket daemon for Controlled"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "controlled-daemon"
+path = "src/main.rs"
+
+[dependencies]
+controlled-math.workspace = true
+controlled-driver.workspace = true
+controlled-hid.workspace = true
+controlled-layers.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+axum = { version = "0.8", features = ["ws", "macros"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+dirs = "6"
+rust-embed = "8"
+mime_guess = "2"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+tokio-tungstenite = "0.28"

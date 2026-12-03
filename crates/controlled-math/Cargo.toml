@@ -1,0 +1,11 @@
+[package]
+name = "controlled-math"
+description = "Pure deadzone / response curve / squircle / Rocket League / Steam VDF math engine for Controlled"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "controlled-layers"
+description = "Steam Input Action Layers, Mode Shifts, Dual-Stage Triggers, and golden parity vectors for Controlled"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[dependencies]
+controlled-math = { path = "../controlled-math" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

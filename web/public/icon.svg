@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Controlled</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#18202c"/>
+      <stop offset="1" stop-color="#07090d"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="52" y1="44" x2="196" y2="212" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="#2a3442" stroke-width="3"/>
+  <!-- The stick gate, open on the right: it reads as a C. -->
+  <path d="M 182.4 73.6 A 77 77 0 1 0 182.4 182.4" fill="none" stroke="url(#arc)" stroke-width="30" stroke-linecap="round"/>
+  <!-- Thumbstick pushed toward the opening. -->
+  <circle cx="151" cy="128" r="35" fill="#e8eef6"/>
+  <circle cx="151" cy="128" r="17" fill="none" stroke="#0c1016" stroke-width="7"/>
+</svg>

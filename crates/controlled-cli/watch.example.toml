@@ -1,0 +1,24 @@
+# `controlled watch --config ~/.config/controlled/watch.toml`
+# CLI flags override these values; CLI --rule entries are checked before these.
+
+# Profile to activate when no rule matches. Omit to restore whatever profile
+# was active when the watcher started.
+fallback = "rl-native-cross"
+
+# /proc scan interval.
+interval_ms = 1000
+
+# Debounce: scans a game must be seen before switching / missing before reverting.
+launch_scans = 1
+exit_scans = 2
+
+# Rules in priority order (first match wins). Patterns are case-insensitive,
+# `.exe` is optional, `*`/`?` are wildcards, and a pattern containing `/` or `\`
+# matches anywhere in the command line.
+[[rule]]
+process = "RocketLeague.exe"   # Steam (Proton) / Heroic / Lutris (Wine)
+profile = "rl-pro-square"
+
+# [[rule]]
+# process = "steamapps/common/rocketleague"
+# profile = "rl-speedflip"

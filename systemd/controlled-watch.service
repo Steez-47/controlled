@@ -1,0 +1,36 @@
+# Controlled — automatic per-game profile switcher (systemd --user unit)
+#
+# Runs `controlled watch`, which scans /proc for game processes (including
+# Proton/Wine `RocketLeague.exe`) and activates the matching profile, reverting
+# to the fallback when the game exits.
+#
+# Install:
+#   cargo install --path crates/controlled-cli             # → ~/.cargo/bin/controlled
+#   install -Dm644 crates/controlled-cli/watch.example.toml ~/.config/controlled/watch.toml
+#   install -Dm644 systemd/controlled-watch.service ~/.config/systemd/user/controlled-watch.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now controlled-watch.service
+#
+# Logs: journalctl --user -u controlled-watch -f
+
+[Unit]
+Description=Controlled — automatic per-game profile switcher
+Wants=controlled-daemon.service
+After=controlled-daemon.service
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=exec
+ExecStart=%h/.cargo/bin/controlled watch --config %h/.config/controlled/watch.toml
+Environment=CONTROLLED_URL=http://127.0.0.1:47321
+Environment=NO_COLOR=1
+# Exits non-zero if the daemon isn't reachable yet at startup: retry.
+Restart=on-failure
+RestartSec=3
+# SIGTERM restores the fallback profile before exiting.
+TimeoutStopSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

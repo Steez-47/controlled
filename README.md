@@ -1,0 +1,99 @@
+<img src="assets/icon.svg" width="96" height="96" alt="Controlled logo">
+
+# Controlled — Steam Input Deadzone Clone & Rocket League Controller Studio
+
+An ultra-low-latency Rust virtual controller daemon + interactive Rocket League deadzone, calibration, and mechanics studio built to replicate and extend **Steam Input** analog stick customization without needing Steam running.
+
+## Features
+
+- **Full Steam Input Deadzone Parity & Extensions (`crates/controlled-math`)**
+  - Inner deadzones: `None`, `Circle` (radial), `Cross` (independent X/Y axial), `Square` (Chebyshev), and `Hybrid` (radial inner + tunable cardinal axial snap).
+  - Outer boundary mapping (Circle → Square / Squircle): `Radial Stretch` (Steam/Durazno), smooth $C^\infty$ **Fernández-Guasti Squircle**, and `Elliptical Grid` with continuous `0–100%` squareness.
+  - Anti-Deadzone (`Circle` & `Cross` — cancels Rocket League's native cross deadzone) + Anti-Deadzone Buffer.
+  - Response curves: `Linear`, `Aggressive`, `Relaxed`, `Wide`, `Extra Wide`, custom `Power`, and draggable **Fritsch-Carlson monotone cubic spline**.
+  - Per-side hardware calibration, drift zeroing, thumb-angle rotation (`rotation_deg`), X/Y scaling, invert/swap, Outer Ring virtual button binding, and hair-trigger L2/R2 curves.
+  - Built-in **Steam Input `.vdf`** import & export.
+- **Native Virtual Controller & HID Drivers (`crates/controlled-driver`, `crates/controlled-hid`)**
+  - **Linux:** Physical controller capture via `evdev` with toggleable exclusive grab (`EVIOCGRAB`), `/dev/uinput` Xbox 360 virtual gamepad (`045e:028e`) running at ~1000 Hz, `/sys/class/hidraw` scanner, raw USB/BT parsers & lightbar/rumble output reports (DualSense, DualSense Edge, DS4, Switch Pro), and `EVIOCSABS` kernel `flat`/`fuzz` deadzone stripper.
+  - **Windows:** Conditional-compiled ViGEmBus + HidHide + XInput backend architecture + PowerShell driver setup helper.
+- **Steam Action Layers & Mode Shifts (`crates/controlled-layers`)**
+  - Hold/Toggle/Chord/Trigger/Outer-Ring layers (e.g., Ground Dribble Cross → Hold Air Roll → Aerial FG-Squircle with smooth `blend_ms` interpolation), Dual-Stage Hip-Fire triggers, and button remapping/turbo.
+- **Rocket League Mechanics Coach & CLI Auto-Switcher (`crates/controlled-rl-coach`, `crates/controlled-cli`)**
+  - Speedflip, Half-Flip, Stall, 72-sector 360° circularity/drift, and USB polling-rate diagnostics.
+  - `controlled watch` automatically detects `RocketLeague.exe` (native or Proton/Wine via `/proc`), activates your RL profile, and reverts when the game closes.
+- **Steam Input off, for every game (`crates/controlled-daemon/src/steam_input.rs`)**
+  - One setting (UI → *Settings*, on by default) disables Steam Input for every game and hides the physical controller from Proton, which fixes double input in games such as Trackmania.
+  - PS-button media shortcuts keep working.
+- **Quiet start and start at login** (UI → *Settings*).
+- **Rocket League / Steam / Proton setup (`crates/controlled-daemon/src/game_setup.rs`)**
+  - Detects when the game would see a **second controller** (the raw pad via `/dev/hidraw`, or Steam Input's own virtual pad), which is what makes Start/Options open a split-screen player.
+  - One click (UI → *Rocket League Setup*, or `controlled rl-setup --apply`) writes launch options that allow only the virtual pad (`SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x045e/0x028e …`) and disables per-game Steam Input, with a backup of `localconfig.vdf`.
+  - While the game runs, inspects its processes' environment and open device nodes to confirm it only sees `Controlled Virtual Gamepad`.
+- **Interactive Deadzone Studio UI (`web/`)**
+  - Live dual-stick high-DPI Canvas visualizers with warped coordinate grids & Rocket League Dodge/Flip overlays.
+  - **RL Mechanics Trainer & Circularity Lab** (Speedflip Trainer, Half-Flip/Stall Drill, 72-sector Polar Circularity Lab with 1-click calibration apply, Polling Oscilloscope).
+  - **Pro Presets, A/B Profile Comparator & 2D Jacobian Gain Heatmap** (17 curated profiles, synchronized side-by-side comparison + 17×17 difference vector field).
+  - 12 built-in daemon presets, including *In-Game Deadzone Canceller*, *Aerial Precision*, *Diagonal Lock (Speedflip / Wavedash)*, *Fast Response* and *Vertical Drift Rescue*. New built-ins are added to existing installs automatically; deleted ones stay deleted.
+
+## Quick Start
+
+### 1. Linux Permissions (One-Time Setup for Physical Controllers)
+```bash
+sudo ./scripts/install-linux-udev.sh
+```
+*(Windows: run `scripts/install-windows-drivers.ps1` to verify/install ViGEmBus and HidHide.)*
+
+### 2. Build Frontend & Run Daemon
+```bash
+# Build the Deadzone Studio UI (served directly by controlled-daemon)
+cd web && npm install && npm run build && cd ..
+
+# Run the daemon (spawns the virtual gamepad; --open also opens the studio)
+cargo run --release -p controlled-daemon -- --open
+```
+Open **http://127.0.0.1:47321** in your browser.
+
+### 3. CLI & Automatic Rocket League Profile Switching
+```bash
+cargo run -p controlled-cli -- status
+cargo run -p controlled-cli -- profiles list
+cargo run -p controlled-cli -- watch --rule RocketLeague.exe=rl-pro-square --fallback rl-native-cross
+cargo run -p controlled-cli -- benchmark --seconds 5
+```
+
+### 4. Steam Input and double input
+Exclusive grab hides only the controller's evdev node. Proton also opens PlayStation pads through `/dev/hidraw`, so a game reads the raw pad *and* the virtual one, and every press arrives twice. **Settings → Turn off Steam Input in games** (on by default; note that the daemon writes to your Steam folders) fixes that in two reversible steps:
+
+- A managed block in each Proton install's `user_settings.py` hides the physical controller from every Proton game, from its next launch, only while the virtual pad exists. Your own settings in that file are kept.
+- Per-game Steam Input is set to *Disabled* in each account's `localconfig.vdf` (backed up first) as soon as Steam is closed, or immediately via **Restart Steam to apply now**.
+
+Turning the setting off removes the block and restores the previous per-game values. Native Linux games are not covered by the Proton hook; use the launch options from the Rocket League Setup tab for those.
+
+Media controls stay: PS + left stick up/down (volume), left/right (track), click (play/pause) are Steam's own shortcuts. While PS is held, the virtual pad reports no sticks or buttons, so Steam runs each shortcut once and the game ignores it.
+
+### 5. Start quietly and at login
+**Settings → Start Controlled when I log in** writes `~/.config/autostart/controlled.desktop`. **Open quietly in the background** stops launches from opening a browser window; clicking the app icon while it is running still opens the studio. `--background` forces a quiet start from the command line.
+
+### 6. Rocket League under Steam (Proton): avoid the duplicate controller
+Exclusive grab hides only the controller's evdev node. Proton also opens PlayStation pads through `/dev/hidraw`, and with Steam Input on Steam adds its own virtual pad, so the game sees two controllers (Start on the raw one joins a split-screen player). Fix it once:
+```bash
+cargo run -p controlled-cli -- rl-setup                          # check
+cargo run -p controlled-cli -- rl-setup --apply --restart-steam  # exit Steam, write launch options, restart Steam
+```
+or use the **Rocket League Setup** tab. The launch options work whether Steam Input is on or off.
+
+### 7. Systemd User Service & Desktop Launcher
+- Service unit: [systemd/controlled-daemon.service](systemd/controlled-daemon.service) & [systemd/controlled-watch.service](systemd/controlled-watch.service)
+- Desktop entry: [assets/controlled.desktop](assets/controlled.desktop)
+
+## Latency notes
+- The engine thread asks rtkit for `SCHED_RR 10` (below PipeWire's audio threads) and sets 1 ns timer slack; a `RLIMIT_RTTIME` watchdog demotes it if it ever spins. Check with `controlled status` (`engine_scheduling`); opt out with `CONTROLLED_REALTIME=0`.
+- The pipeline only runs when input changes or a profile is swapped in, and the input/output paths reuse buffers (no per-frame allocation).
+- The Driver drawer shows *Controller reports* (changed input frames per second from the physical pad) next to the engine loop rate and end-to-end latency.
+
+## Verification Commands
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cd web && npm test && npm run build
+```

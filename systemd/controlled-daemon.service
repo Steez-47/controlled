@@ -1,0 +1,55 @@
+# Controlled — Rocket League Deadzone Studio daemon (systemd --user unit)
+#
+# Runs `controlled-daemon` (HTTP + WebSocket on 127.0.0.1:47321, evdev → uinput
+# remapping) in your login session. No root required once the udev rules from
+# `sudo ./scripts/install-linux-udev.sh` are installed.
+#
+# Install:
+#   cargo install --path crates/controlled-daemon          # → ~/.cargo/bin/controlled-daemon
+#   install -Dm644 systemd/controlled-daemon.service ~/.config/systemd/user/controlled-daemon.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now controlled-daemon.service
+#
+# Inspect / control:
+#   systemctl --user status controlled-daemon
+#   journalctl --user -u controlled-daemon -f
+#   controlled status
+#
+# Overrides (port, frontend dir, log level, binary path):
+#   systemctl --user edit controlled-daemon
+#   e.g.  [Service]
+#         Environment=CONTROLLED_PORT=47400
+#         Environment=CONTROLLED_WEB_DIR=%h/src/controlled/web/dist
+#         ExecStart=
+#         ExecStart=/usr/local/bin/controlled-daemon
+#
+# Optional: start at boot without logging in:  loginctl enable-linger "$USER"
+
+[Unit]
+Description=Controlled — Rocket League deadzone studio daemon (evdev → uinput)
+After=graphical-session.target
+# Stop hammering if the binary is broken: at most 5 restarts per minute.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStart=%h/.cargo/bin/controlled-daemon
+Environment=CONTROLLED_PORT=47321
+Environment=CONTROLLED_HOST=127.0.0.1
+Environment=RUST_LOG=info
+# Profiles live in ~/.config/controlled (CONTROLLED_CONFIG_DIR overrides).
+WorkingDirectory=%h
+Restart=on-failure
+RestartSec=2
+# The daemon releases EVIOCGRAB and destroys the virtual pad on SIGTERM.
+KillSignal=SIGTERM
+TimeoutStopSec=10
+# Low-latency input path: the engine thread asks rtkit for SCHED_RR 10 at
+# startup (see `engine_scheduling` in `controlled status`). Nice= is not used:
+# user units cannot lower their nice level, so it would be silently ignored.
+# Set CONTROLLED_REALTIME=0 to opt out.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

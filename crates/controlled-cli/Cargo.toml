@@ -1,0 +1,26 @@
+[package]
+name = "controlled-cli"
+description = "`controlled` CLI companion + automatic per-game profile switcher for the Controlled daemon"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[lib]
+name = "controlled_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "controlled"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.5", features = ["derive", "env"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "net", "io-util"] }
+tokio-tungstenite = "0.28"
+toml = "0.8"

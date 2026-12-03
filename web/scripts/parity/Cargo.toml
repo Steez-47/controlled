@@ -1,0 +1,10 @@
+[package]
+name = "parity"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+controlled-math = { path = "../../../crates/controlled-math" }
+serde_json = "1"
+
+[workspace]

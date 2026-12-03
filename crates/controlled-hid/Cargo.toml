@@ -1,0 +1,16 @@
+[package]
+name = "controlled-hid"
+description = "Native raw HID controller driver for Controlled: hidraw discovery, exact USB/BT report parsers (DualSense, DualShock 4, Switch Pro), LED/rumble output and kernel deadzone stripping"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+serde_json = "1"
