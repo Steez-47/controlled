@@ -16,6 +16,9 @@ An ultra-low-latency Rust virtual controller daemon + interactive Rocket League 
 - **Native Virtual Controller & HID Drivers (`crates/controlled-driver`, `crates/controlled-hid`)**
   - **Linux:** Physical controller capture via `evdev` with toggleable exclusive grab (`EVIOCGRAB`), `/dev/uinput` Xbox 360 virtual gamepad (`045e:028e`) running at ~1000 Hz, `/sys/class/hidraw` scanner, raw USB/BT parsers & lightbar/rumble output reports (DualSense, DualSense Edge, DS4, Switch Pro), and `EVIOCSABS` kernel `flat`/`fuzz` deadzone stripper.
   - **Windows:** Conditional-compiled ViGEmBus + HidHide + XInput backend architecture + PowerShell driver setup helper.
+- **Software stick drift mitigation (Stick Drift Fix tab)**
+  - Per-stick levels `Off / Light / Medium / Strong / Maximum`, or an 8-second drift test that tunes the settings to your sticks.
+  - Spike filter, auto re-centring (full range kept), jitter smoothing that leaves large movements alone, hold-steady, and a rest lock with hysteresis. Applies to every profile; stored in `anti-drift.json`.
 - **Steam Action Layers & Mode Shifts (`crates/controlled-layers`)**
   - Hold/Toggle/Chord/Trigger/Outer-Ring layers (e.g., Ground Dribble Cross → Hold Air Roll → Aerial FG-Squircle with smooth `blend_ms` interpolation), Dual-Stage Hip-Fire triggers, and button remapping/turbo.
 - **Rocket League Mechanics Coach & CLI Auto-Switcher (`crates/controlled-rl-coach`, `crates/controlled-cli`)**

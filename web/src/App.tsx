@@ -1,4 +1,4 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, Layers, MonitorPlay, Orbit, Settings, Sliders } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Anchor, CheckCircle2, Info, Layers, MonitorPlay, Orbit, Settings, Sliders } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ControlPanel, type TabId } from './components/ControlPanel';
 import { DriverDrawer } from './components/DriverDrawer';
@@ -6,6 +6,7 @@ import { Header } from './components/Header';
 import { StickVisualizer, type ViewMode } from './components/StickVisualizer';
 import { Segmented, cx } from './components/ui';
 import { VdfModal } from './components/VdfModal';
+import { DriftPanel } from './features/drift/DriftPanel';
 import { GameSetupPanel, gameSetupVerdict } from './features/game-setup/GameSetupPanel';
 import { ProPresetsAndCompare } from './features/pro-presets';
 import { RlTrainerSuite } from './features/rl-trainer';
@@ -13,13 +14,13 @@ import { SettingsPanel } from './features/settings/SettingsPanel';
 import { useControllerStudio, type StickId } from './hooks/useControllerStudio';
 import type { Profile } from './math/types';
 
-type WorkspaceMode = 'studio' | 'diagnostics' | 'presets' | 'setup' | 'settings';
+type WorkspaceMode = 'studio' | 'drift' | 'diagnostics' | 'presets' | 'setup' | 'settings';
 
 export default function App() {
   const studio = useControllerStudio();
-  // Deep-linkable initial UI state: ?mode=studio|diagnostics|presets|setup|settings&view=left|right|both&tab=deadzones|curves|calibration|triggers
+  // Deep-linkable initial UI state: ?mode=studio|drift|diagnostics|presets|setup|settings&view=left|right|both&tab=deadzones|curves|calibration|triggers
   const params = new URLSearchParams(window.location.search);
-  const initialMode = (['studio', 'diagnostics', 'presets', 'setup', 'settings'] as const).find((m) => m === params.get('mode')) ?? 'studio';
+  const initialMode = (['studio', 'drift', 'diagnostics', 'presets', 'setup', 'settings'] as const).find((m) => m === params.get('mode')) ?? 'studio';
   const initialView = (['left', 'right', 'both'] as const).find((v) => v === params.get('view')) ?? 'left';
   const initialTab = (['deadzones', 'curves', 'calibration', 'triggers'] as const).find((t) => t === params.get('tab')) ?? 'deadzones';
   const [mode, setMode] = useState<WorkspaceMode>(initialMode);
@@ -89,6 +90,7 @@ export default function App() {
         {(
           [
             { id: 'studio', label: 'Deadzone Studio', icon: Sliders },
+            { id: 'drift', label: 'Stick Drift Fix', icon: Anchor },
             { id: 'diagnostics', label: 'Circularity & Drift Lab', icon: Orbit },
             { id: 'presets', label: 'Presets, A/B Compare & Heatmap', icon: Layers },
             { id: 'setup', label: 'Rocket League Setup', icon: MonitorPlay },
@@ -158,6 +160,12 @@ export default function App() {
           <aside className="flex min-h-[520px] flex-col bg-panel lg:min-h-0">
             <ControlPanel studio={studio} stick={focus} onStick={changeFocus} tab={tab} onTab={setTab} />
           </aside>
+        </main>
+      )}
+
+      {mode === 'drift' && (
+        <main className="scroll-thin min-h-0 flex-1 overflow-y-auto p-4">
+          <DriftPanel studio={studio} />
         </main>
       )}
 

@@ -99,6 +99,40 @@ export interface SettingsView {
 
 export type SettingsChange = Partial<Pick<SettingsView, 'launch_at_login' | 'start_in_background' | 'disable_steam_input'>>;
 
+export type DriftLevel = 'off' | 'light' | 'medium' | 'strong' | 'maximum' | 'custom';
+
+/** Stick drift mitigation for one stick; distances are in stick units (1 = full). */
+export interface AntiDriftStick {
+  level: DriftLevel;
+  auto_center: boolean;
+  max_correction: number;
+  spike_filter_ms: number;
+  smoothing_ms: number;
+  jitter_band: number;
+  hold_threshold: number;
+  rest_radius: number;
+  center_x: number;
+  center_y: number;
+}
+
+export interface AntiDrift {
+  left: AntiDriftStick;
+  right: AntiDriftStick;
+}
+
+export interface AntiDriftView {
+  config: AntiDrift;
+  presets: AntiDriftStick[];
+}
+
+export interface DriftMeasurement {
+  center: { x: number; y: number };
+  offset: number;
+  jitter: number;
+  reach: number;
+  recommended: AntiDriftStick;
+}
+
 export interface Device {
   id: string;
   name: string;
@@ -201,6 +235,11 @@ export class DaemonClient {
   updateSettings = (change: SettingsChange) => this.req<SettingsView>('PUT', '/api/settings', change, 15000);
   /** Exits Steam, writes the per-game settings and starts it again. */
   restartSteamForInput = () => this.req<SettingsView>('POST', '/api/steam-input/restart', { confirm: true }, 70000);
+
+  getAntiDrift = () => this.req<AntiDriftView>('GET', '/api/anti-drift');
+  setAntiDrift = (config: AntiDrift) => this.req<AntiDriftView>('PUT', '/api/anti-drift', config);
+  measureDrift = (seconds: number) =>
+    this.req<{ left: DriftMeasurement | null; right: DriftMeasurement | null }>('POST', '/api/anti-drift/measure', { seconds }, (seconds + 8) * 1000);
 
   async getProfiles(): Promise<ProfilesResponse> {
     const r = await this.req<ProfilesResponse>('GET', '/api/profiles');

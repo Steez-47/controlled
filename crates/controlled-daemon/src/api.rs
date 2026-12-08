@@ -1,11 +1,15 @@
 //! REST endpoints (contract §4 "REST Endpoints").
 
+use std::time::{Duration, Instant};
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use controlled_driver::{DriverError, SimulatorInput, SIMULATOR_DEVICE_ID};
+use controlled_driver::{
+    analyze_drift, AntiDriftConfig, AntiDriftStick, DriftLevel, DriverError, SimulatorInput, SIMULATOR_DEVICE_ID,
+};
 use controlled_math::{export_vdf, import_vdf, Profile};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -84,6 +88,8 @@ pub fn routes() -> Router<AppState> {
         .route("/api/game-setup", get(game_setup_report))
         .route("/api/game-setup/apply", post(game_setup_apply))
         .route("/api/settings", get(get_settings).put(put_settings))
+        .route("/api/anti-drift", get(get_anti_drift).put(put_anti_drift))
+        .route("/api/anti-drift/measure", post(measure_anti_drift))
         .route("/api/steam-input/restart", post(steam_input_restart))
         .route("/api/{*rest}", axum::routing::any(api_not_found))
 }
@@ -334,6 +340,50 @@ async fn get_settings(State(s): State<AppState>) -> ApiResult<Json<Value>> {
 async fn put_settings(State(s): State<AppState>, Json(change): Json<SettingsChange>) -> ApiResult<Json<Value>> {
     let view = blocking(move || s.change_settings(change).map(|()| settings_view(&s))).await??;
     Ok(Json(view))
+}
+
+fn anti_drift_view(s: &AppState) -> Value {
+    use DriftLevel::*;
+    let presets = [Off, Light, Medium, Strong, Maximum].map(AntiDriftStick::preset);
+    json!({
+        "config": s.engine().anti_drift(),
+        "presets": presets,
+    })
+}
+
+async fn get_anti_drift(State(s): State<AppState>) -> Json<Value> {
+    Json(anti_drift_view(&s))
+}
+
+async fn put_anti_drift(State(s): State<AppState>, Json(config): Json<AntiDriftConfig>) -> ApiResult<Json<Value>> {
+    let view = blocking(move || s.change_anti_drift(config).map(|()| anti_drift_view(&s))).await??;
+    Ok(Json(view))
+}
+
+#[derive(Deserialize)]
+struct MeasureBody {
+    seconds: f64,
+}
+
+/// Watch the physical sticks for a few seconds and report how they drift.
+async fn measure_anti_drift(State(s): State<AppState>, Json(body): Json<MeasureBody>) -> ApiResult<Json<Value>> {
+    let runtime = s.engine().runtime();
+    if runtime.active_device_id == SIMULATOR_DEVICE_ID || !runtime.active_device_connected {
+        return Err(ApiError::new(StatusCode::CONFLICT, "Connect a physical controller to run the drift test."));
+    }
+    let length = Duration::from_secs_f64(if body.seconds.is_finite() { body.seconds.clamp(2.0, 20.0) } else { 8.0 });
+    let mut telemetry = s.engine().telemetry();
+    let start = Instant::now();
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    while start.elapsed() < length {
+        if tokio::time::timeout(Duration::from_secs(1), telemetry.changed()).await.is_err() {
+            break;
+        }
+        let frame = telemetry.borrow_and_update();
+        left.push((start.elapsed(), frame.left_stick.raw));
+        right.push((start.elapsed(), frame.right_stick.raw));
+    }
+    Ok(Json(json!({ "left": analyze_drift(&left), "right": analyze_drift(&right) })))
 }
 
 #[derive(Deserialize)]

@@ -341,7 +341,10 @@ export function useControllerStudio() {
       const local = computeFrame(raw, p, source === 'daemon' && df ? df.device_id : source);
       if (source === 'daemon' && df) {
         live.frame = df;
-        live.mirrorDelta = outputDelta(df, local);
+        // Compare like with like: the daemon's pipeline saw the drift-filtered sticks.
+        const l = df.left_stick.filtered ?? df.left_stick.raw;
+        const r = df.right_stick.filtered ?? df.right_stick.raw;
+        live.mirrorDelta = outputDelta(df, computeFrame({ ...raw, left_x: l.x, left_y: l.y, right_x: r.x, right_y: r.y }, p));
       } else {
         if (daemonFresh && df) {
           local.poll_rate_hz = df.poll_rate_hz;

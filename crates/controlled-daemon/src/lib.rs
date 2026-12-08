@@ -5,6 +5,7 @@
 //! static hosting of the built frontend (`web/dist`).
 
 pub mod api;
+pub mod drift;
 pub mod game_setup;
 pub mod settings;
 pub mod steam_input;
@@ -20,7 +21,7 @@ use std::time::Duration;
 use axum::http::{header, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use controlled_driver::{Engine, EngineConfig};
+use controlled_driver::{AntiDriftConfig, Engine, EngineConfig};
 use controlled_math::Profile;
 use rust_embed::RustEmbed;
 use tokio::sync::watch;
@@ -177,6 +178,7 @@ impl AppState {
         let steam_input = SteamInput::new(host.steam_roots, &config_root, host.steam_pid);
         let engine = Engine::start(store.active(), engine_cfg);
         engine.set_shortcut_guard(settings.disable_steam_input);
+        engine.set_anti_drift(drift::load(&config_root));
         let (persist_tx, persist_rx) = watch::channel(None);
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
         let state = Self {
@@ -224,6 +226,16 @@ impl AppState {
         pads.sort();
         pads.dedup_by(|a, b| a.vendor_id == b.vendor_id && a.product_id == b.product_id);
         pads
+    }
+
+    /// Persist and apply stick drift mitigation. Blocking.
+    pub fn change_anti_drift(&self, config: AntiDriftConfig) -> std::io::Result<()> {
+        let config = config.sanitized();
+        // Serialises concurrent writers so disk and engine cannot disagree.
+        let _guard = self.inner.settings.lock().unwrap_or_else(|e| e.into_inner());
+        drift::save(&self.inner.config_root, &config)?;
+        self.engine().set_anti_drift(config);
+        Ok(())
     }
 
     /// Persist and apply a settings change. Blocking.

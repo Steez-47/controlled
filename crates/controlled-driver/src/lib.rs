@@ -8,6 +8,7 @@
 //! * Windows: ViGEmBus virtual Xbox 360 pad, XInput capture, HidHide detection.
 //! * Everywhere: the built-in `"simulator"` device.
 
+pub mod antidrift;
 pub mod engine;
 pub mod shortcuts;
 pub mod simulator;
@@ -19,6 +20,7 @@ pub mod linux;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
+pub use antidrift::{analyze_drift, AntiDriftConfig, AntiDriftStick, DriftFilter, DriftLevel, DriftMeasurement};
 pub use engine::{Engine, EngineConfig, RuntimeState};
 pub use simulator::SimulatorInput;
 pub use telemetry::{StickTelemetry, TelemetryFrame, TriggerTelemetry};

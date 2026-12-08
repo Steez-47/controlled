@@ -426,3 +426,31 @@ async fn settings_persist_and_toggle_autostart_and_proton_hook() {
     state.shutdown().await;
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[tokio::test]
+async fn anti_drift_settings_apply_and_persist() {
+    let (state, app) = setup("anti-drift");
+    let (st, v) = call(&app, Method::GET, "/api/anti-drift", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v["config"]["left"]["level"], "off");
+    assert_eq!(v["presets"].as_array().unwrap().len(), 5);
+
+    let mut left = v["presets"][3].clone();
+    left["rest_radius"] = json!(7.0);
+    let (st, v) = call(&app, Method::PUT, "/api/anti-drift", Some(json!({ "left": left }))).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v["config"]["left"]["level"], "strong");
+    assert_eq!(v["config"]["left"]["rest_radius"], 0.5, "clamped");
+    assert_eq!(v["config"]["right"]["level"], "off");
+    assert_eq!(state.engine().anti_drift().left.rest_radius, 0.5);
+
+    // No physical controller is selected in tests.
+    let (st, _) = call(&app, Method::POST, "/api/anti-drift/measure", Some(json!({ "seconds": 2 }))).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    state.shutdown().await;
+
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("api-anti-drift-{}", std::process::id()));
+    let reopened = AppState::new(root, EngineConfig { virtual_output: false, ..EngineConfig::default() }).unwrap();
+    assert_eq!(reopened.engine().anti_drift().left.rest_radius, 0.5);
+    reopened.shutdown().await;
+}

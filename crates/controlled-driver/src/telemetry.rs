@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct StickTelemetry {
     pub raw: Vec2,
+    /// What the profile pipeline received: `raw` after anti-drift filtering.
+    #[serde(default)]
+    pub filtered: Vec2,
     pub calibrated: Vec2,
     pub output: Vec2,
     pub outer_ring_active: bool,

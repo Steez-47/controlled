@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{oneshot, watch};
 use tracing::{error, info, warn};
 
+use crate::antidrift::{AntiDriftConfig, DriftFilter};
 use crate::platform;
 use crate::shortcuts::{steam_reads_directly, ShortcutGuard};
 use crate::simulator::SimulatorInput;
@@ -76,6 +77,7 @@ pub struct RuntimeState {
 struct Shared {
     processor: ArcSwap<ProfileProcessor>,
     simulator: ArcSwap<SimulatorInput>,
+    anti_drift: ArcSwap<AntiDriftConfig>,
     runtime: Mutex<RuntimeState>,
     running: AtomicBool,
     /// Hide guide-button shortcuts from the virtual pad (see [`crate::shortcuts`]).
@@ -97,6 +99,7 @@ impl Engine {
         let shared = Arc::new(Shared {
             processor: ArcSwap::from_pointee(ProfileProcessor::new(profile)),
             simulator: ArcSwap::from_pointee(SimulatorInput::default()),
+            anti_drift: ArcSwap::from_pointee(AntiDriftConfig::default()),
             runtime: Mutex::new(RuntimeState {
                 active_device_id: SIMULATOR_DEVICE_ID.into(),
                 active_device_connected: true,
@@ -122,6 +125,15 @@ impl Engine {
 
     pub fn profile(&self) -> Profile {
         self.shared.processor.load().profile.clone()
+    }
+
+    /// Live-apply stick drift mitigation.
+    pub fn set_anti_drift(&self, config: AntiDriftConfig) {
+        self.shared.anti_drift.store(Arc::new(config.sanitized()));
+    }
+
+    pub fn anti_drift(&self) -> AntiDriftConfig {
+        **self.shared.anti_drift.load()
     }
 
     /// Keep guide-button shortcuts off the virtual pad for controllers Steam
@@ -278,6 +290,24 @@ pub fn process_state(p: &ProfileProcessor, raw: &RawGamepadState) -> ProcessedGa
     }
 }
 
+/// Drift filters for both sticks.
+#[derive(Default)]
+struct DriftFilters {
+    left: DriftFilter,
+    right: DriftFilter,
+}
+
+impl DriftFilters {
+    /// The raw state with both sticks cleaned up for the profile pipeline.
+    fn apply(&mut self, cfg: &AntiDriftConfig, p: &Profile, raw: &RawGamepadState, now: Instant) -> RawGamepadState {
+        let center = |c: &controlled_math::CalibrationConfig| Vec2::new(c.center_x, c.center_y);
+        let left = self.left.update(&cfg.left, Vec2::new(raw.left_x, raw.left_y), center(&p.left_stick.calibration), now);
+        let right =
+            self.right.update(&cfg.right, Vec2::new(raw.right_x, raw.right_y), center(&p.right_stick.calibration), now);
+        RawGamepadState { left_x: left.x, left_y: left.y, right_x: right.x, right_y: right.y, ..*raw }
+    }
+}
+
 /// Build a telemetry frame from a processed state.
 pub fn build_frame(
     device_id: &str,
@@ -289,6 +319,7 @@ pub fn build_frame(
 ) -> TelemetryFrame {
     let stick = |o: &controlled_math::StickOutput| StickTelemetry {
         raw: o.raw,
+        filtered: o.raw,
         calibrated: o.calibrated,
         output: o.output,
         outer_ring_active: o.outer_ring_active,
@@ -553,6 +584,9 @@ impl Worker {
         let mut last_sim: Option<SimulatorInput> = None;
         let mut guard = ShortcutGuard::default();
         let mut guard_on = false;
+        let mut drift = DriftFilters::default();
+        let mut drift_device = String::new();
+        let mut filtered = RawGamepadState::default();
 
         info!("engine running (tick {:?})", self.cfg.tick);
         loop {
@@ -617,9 +651,25 @@ impl Worker {
                 guard = ShortcutGuard::default();
                 fresh_processor = true;
             }
-            if changed || fresh_processor {
+            // Drift filters are time based, so they run every tick: their
+            // output can move while the controller reports nothing new.
+            let connected = self.rt.active_device_connected;
+            if drift_device != self.rt.active_device_id || !connected {
+                drift_device.clone_from(&self.rt.active_device_id);
+                drift = DriftFilters::default();
+            }
+            let mut config = **self.shared.anti_drift.load();
+            if drift_device == SIMULATOR_DEVICE_ID {
+                config = config.without_measured_center();
+            }
+            // A lost controller reads dead centre and must stay there.
+            let next = if connected { drift.apply(&config, &processor.profile, &self.raw, t0) } else { self.raw };
+            let moved = next != filtered;
+            filtered = next;
+
+            if changed || moved || fresh_processor {
                 fresh_processor = false;
-                processed = process_state(&processor, &self.raw);
+                processed = process_state(&processor, &filtered);
                 // The backend diffs against what it last sent, so identical
                 // output after a profile swap produces no events.
                 if let Some(pad) = self.virtual_pad.as_mut() {
@@ -662,7 +712,7 @@ impl Worker {
             // ---- telemetry ----
             if last_tel.elapsed() >= self.cfg.telemetry_interval {
                 last_tel = Instant::now();
-                let frame = build_frame(
+                let mut frame = build_frame(
                     &self.rt.active_device_id,
                     poll_rate_hz,
                     input_rate_hz,
@@ -670,6 +720,9 @@ impl Worker {
                     &processor.profile.rocket_league,
                     &processed,
                 );
+                // `raw` stays what the hardware reports, even while the filter hides it.
+                frame.left_stick.raw = Vec2::new(self.raw.left_x, self.raw.left_y);
+                frame.right_stick.raw = Vec2::new(self.raw.right_x, self.raw.right_y);
                 self.tel_tx.send_replace(frame);
             }
         }
@@ -730,6 +783,39 @@ mod tests {
         assert_eq!(v["right_trigger"]["raw"], 0.5);
         assert!(v["right_trigger"]["output"].as_f64().unwrap() > 0.0);
         assert_eq!(f.left_stick.rl.dodge_type, DodgeType::DiagonalFrontRight);
+    }
+
+    #[tokio::test]
+    async fn engine_applies_anti_drift_before_the_profile() {
+        use crate::antidrift::{AntiDriftConfig, AntiDriftStick, DriftLevel};
+        let engine = Engine::start(rl_pro_square(), test_cfg());
+        engine.set_anti_drift(AntiDriftConfig {
+            left: AntiDriftStick::preset(DriftLevel::Strong),
+            ..Default::default()
+        });
+        engine.set_simulator_input(SimulatorInput { left_x: 0.1, right_x: 0.1, ..Default::default() });
+        let mut rx = engine.telemetry();
+        let wait = |rx: &mut watch::Receiver<TelemetryFrame>, ok: fn(&TelemetryFrame) -> bool| {
+            let mut rx = rx.clone();
+            async move {
+                tokio::time::timeout(Duration::from_secs(3), rx.wait_for(ok)).await.expect("telemetry").unwrap().clone()
+            }
+        };
+        let f = wait(&mut rx, |f| f.left_stick.raw.x == 0.1).await;
+        assert_eq!(f.left_stick.output.x, 0.0, "filtered stick is silent");
+        assert_eq!(f.left_stick.filtered.x, 0.0);
+        assert!(f.right_stick.output.x > 0.0, "unfiltered stick still drifts");
+        // A measured centre belongs to real hardware, not to the idle simulator.
+        let tuned = AntiDriftStick { center_x: 0.1, ..Default::default() };
+        engine.set_anti_drift(AntiDriftConfig { left: tuned, right: tuned });
+        engine.set_simulator_input(SimulatorInput::default());
+        let f = wait(&mut rx, |f| f.right_stick.raw.x == 0.0).await;
+        assert_eq!((f.left_stick.output.x, f.right_stick.output.x), (0.0, 0.0));
+        engine.set_simulator_input(SimulatorInput { left_x: 0.1, right_x: 0.1, ..Default::default() });
+        // Turning it off applies without any new input.
+        engine.set_anti_drift(AntiDriftConfig::default());
+        wait(&mut rx, |f| f.left_stick.output.x > 0.0).await;
+        engine.shutdown().await;
     }
 
     #[tokio::test]

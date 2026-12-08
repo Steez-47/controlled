@@ -154,6 +154,8 @@ export interface RlResult {
 /** Per-stick telemetry, identical shape to the daemon WebSocket frame. */
 export interface StickTelemetry {
   raw: Vec2;
+  /** Daemon frames only: `raw` after stick drift mitigation. */
+  filtered?: Vec2;
   calibrated: Vec2;
   output: Vec2;
   outer_ring_active: boolean;
