@@ -31,7 +31,11 @@ pub fn routes() -> Router<AppState> {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMessage {
     SetSimulatorInput(SimulatorInput),
-    UpdateActiveProfile { profile: Box<Profile> },
+    UpdateActiveProfile {
+        profile: Box<Profile>,
+        #[serde(default)]
+        only_if_active: bool,
+    },
 }
 
 async fn ws_handler(State(state): State<AppState>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
@@ -51,7 +55,7 @@ pub fn apply_client_message(state: &AppState, text: &str) -> Result<(), String> 
         ClientMessage::SetSimulatorInput(input) => {
             state.engine().set_simulator_input(input);
         }
-        ClientMessage::UpdateActiveProfile { profile } => {
+        ClientMessage::UpdateActiveProfile { profile, only_if_active } => {
             let mut profile = *profile;
             let mut store = state.store();
             if profile.id.is_empty() {
@@ -60,6 +64,13 @@ pub fn apply_client_message(state: &AppState, text: &str) -> Result<(), String> 
             if !valid_id(&profile.id) {
                 return Err(format!("invalid profile id '{}'", profile.id));
             }
+            // A queued slider edit may arrive after an automatic switch.
+            if only_if_active && profile.id != store.active_id() {
+                if store.contains(&profile.id) {
+                    store.save(profile).map_err(|e| e.to_string())?;
+                }
+                return Ok(());
+            }
             if !store.contains(&profile.id) {
                 // New profile: save immediately so it can become active.
                 store.save(profile.clone()).map_err(|e| e.to_string())?;
@@ -67,7 +78,7 @@ pub fn apply_client_message(state: &AppState, text: &str) -> Result<(), String> 
             if profile.id != store.active_id() {
                 store.set_active(&profile.id).map_err(|e| e.to_string())?;
             }
-            drop(store);
+
             // Live-apply immediately; persist to disk debounced (slider drags send many updates).
             state.engine().set_profile(profile.clone());
             state.persist_later(profile);
@@ -80,6 +91,7 @@ async fn session(socket: WebSocket, state: AppState) {
     let (mut tx, mut rx) = socket.split();
     let mut telemetry = state.engine().telemetry();
     let mut shutdown = state.shutdown_signal();
+    let mut routes = state.inner.route_tx.subscribe();
     let mut ticker = tokio::time::interval(FRAME_INTERVAL);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_ts = None;
@@ -111,6 +123,12 @@ async fn session(socket: WebSocket, state: AppState) {
                     }
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                     Some(Ok(_)) => {}
+                }
+            }
+            _ = routes.changed() => {
+                let msg = json!({ "type": "profile_routed" }).to_string();
+                if tx.send(Message::Text(msg.into())).await.is_err() {
+                    break;
                 }
             }
             _ = shutdown.changed() => {

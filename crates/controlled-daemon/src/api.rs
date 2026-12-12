@@ -220,7 +220,8 @@ async fn delete_profile(State(s): State<AppState>, Path(id): Path<String>) -> Ap
 }
 
 async fn activate_profile(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    let p = s.store().set_active(&id)?;
+    let mut store = s.store();
+    let p = store.set_active(&id)?;
     s.engine().set_profile(p.clone());
     Ok(Json(json!({ "status": "ok", "active_profile_id": id, "profile": p })))
 }
@@ -324,6 +325,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
 fn settings_view(s: &AppState) -> Value {
     let settings = s.settings();
     json!({
+        "routes": cfg!(target_os = "linux").then(|| s.store().routes().to_vec()),
         "launch_at_login": s.launch_at_login(),
         "autostart_supported": cfg!(target_os = "linux"),
         "start_in_background": settings.start_in_background,

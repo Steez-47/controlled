@@ -135,6 +135,7 @@ fn main() -> tauri::Result<()> {
             let updates = supports_updates(app.handle());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Controlled")
+                .decorations(false)
                 .inner_size(1360., 880.)
                 .min_inner_size(880., 620.)
                 .visible(visible)
