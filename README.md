@@ -18,6 +18,7 @@ Tune gamepad deadzones, response curves and calibration in a lightweight Tauri 2
   - **Windows:** Conditional-compiled ViGEmBus + HidHide + XInput backend architecture + PowerShell driver setup helper.
 - **Software stick drift mitigation (Stick Drift Fix tab)**
   - Per-stick levels `Off / Light / Medium / Strong / Maximum`, or an 8-second drift test that tunes the settings to your sticks.
+  - For partial steering in Trackmania, start with **Light** on the left stick. It holds each axis independently within 0.7% after smoothing, with no rest lock or spike delay. **Medium** adds a 10% rest lock. Reduce **Hold steady** if fine corrections feel sticky.
   - Spike filter, auto re-centring (full range kept), jitter smoothing that leaves large movements alone, hold-steady, and a rest lock with hysteresis. Applies to every profile; stored in `anti-drift.json`.
 - **Steam Action Layers & Mode Shifts (`crates/controlled-layers`)**
   - Hold/Toggle/Chord/Trigger/Outer-Ring layers (e.g., Ground Dribble Cross → Hold Air Roll → Aerial FG-Squircle with smooth `blend_ms` interpolation), Dual-Stage Hip-Fire triggers, and button remapping/turbo.

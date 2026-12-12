@@ -270,8 +270,26 @@ fn now_ms() -> u64 {
 
 /// Run one raw sample through the full profile.
 pub fn process_state(p: &ProfileProcessor, raw: &RawGamepadState) -> ProcessedGamepadState {
-    let left = p.left_stick.process(Vec2::new(raw.left_x, raw.left_y));
-    let right = p.right_stick.process(Vec2::new(raw.right_x, raw.right_y));
+    process_changed(p, raw, None)
+}
+
+/// Reuse stick transforms only while the profile is unchanged. Button state
+/// is always rebuilt so outer-ring bindings release on the correct report.
+fn process_changed(
+    p: &ProfileProcessor,
+    raw: &RawGamepadState,
+    previous: Option<&ProcessedGamepadState>,
+) -> ProcessedGamepadState {
+    let l = Vec2::new(raw.left_x, raw.left_y);
+    let r = Vec2::new(raw.right_x, raw.right_y);
+    let left = match previous {
+        Some(prev) if prev.left.raw == l => prev.left,
+        _ => p.left_stick.process(l),
+    };
+    let right = match previous {
+        Some(prev) if prev.right.raw == r => prev.right,
+        _ => p.right_stick.process(r),
+    };
     let mut buttons = raw.buttons;
     if left.outer_ring_active {
         buttons.press_binding(p.profile.left_stick.outer_ring.binding);
@@ -668,8 +686,8 @@ impl Worker {
             filtered = next;
 
             if changed || moved || fresh_processor {
+                processed = process_changed(&processor, &filtered, (!fresh_processor).then_some(&processed));
                 fresh_processor = false;
-                processed = process_state(&processor, &filtered);
                 // The backend diffs against what it last sent, so identical
                 // output after a profile swap produces no events.
                 if let Some(pad) = self.virtual_pad.as_mut() {
@@ -760,6 +778,22 @@ mod tests {
         assert!(s.buttons.l3);
         let s = process_state(&proc, &RawGamepadState { left_x: 0.5, ..Default::default() });
         assert!(!s.buttons.l3);
+    }
+
+    #[test]
+    fn held_sticks_do_not_delay_buttons_or_triggers() {
+        let proc = ProfileProcessor::new(rl_pro_square());
+        let mut raw = RawGamepadState { left_x: 0.3, ..Default::default() };
+        let mut last = process_state(&proc, &raw);
+        for i in 0..6 {
+            raw.buttons.south = i % 2 == 0;
+            raw.right_trigger = i as f64 / 5.0;
+            if i == 2 {
+                raw.right_y = -0.6;
+            }
+            last = process_changed(&proc, &raw, Some(&last));
+            assert_eq!(last, process_state(&proc, &raw));
+        }
     }
 
     #[test]

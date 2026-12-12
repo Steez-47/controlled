@@ -59,7 +59,7 @@ pub struct AntiDriftStick {
     pub spike_filter_ms: f64,
     /// Low-pass time constant for small wiggles.
     pub smoothing_ms: f64,
-    /// Wiggles up to this size are smoothed; twice this passes untouched.
+    /// Wiggles up to this size are smoothed; 1.5 times this passes untouched.
     pub jitter_band: f64,
     pub hold_threshold: f64,
     /// The stick must pass this radius to wake from rest.
@@ -85,8 +85,8 @@ impl AntiDriftStick {
         };
         match level {
             DriftLevel::Off => Self::default(),
-            DriftLevel::Light => make(0.06, 0.0, 8.0, 0.03, 0.0, 0.0),
-            DriftLevel::Medium => make(0.09, 6.0, 18.0, 0.05, 0.008, 0.10),
+            DriftLevel::Light => make(0.06, 0.0, 18.0, 0.03, 0.007, 0.0),
+            DriftLevel::Medium => make(0.09, 0.0, 24.0, 0.05, 0.013, 0.10),
             DriftLevel::Strong => make(0.13, 9.0, 35.0, 0.08, 0.015, 0.16),
             DriftLevel::Maximum => make(0.20, 12.0, 70.0, 0.12, 0.03, 0.24),
             DriftLevel::Custom => Self { level, ..Self::preset(DriftLevel::Medium) },
@@ -153,6 +153,38 @@ fn remap(v: f64, from: f64, to: f64) -> f64 {
     (to + (v - from) / span * (end - to)).clamp(-1.0, 1.0)
 }
 
+/// Count consecutive changes in one direction, ignoring repeated engine
+/// ticks between reports. A sustained turn should not trail the slow filter.
+#[derive(Debug, Clone, Default)]
+struct Motion {
+    last: f64,
+    previous_delta: f64,
+    steps: u8,
+    idle: f64,
+}
+
+impl Motion {
+    fn tracking(&mut self, input: f64, dt: f64) -> bool {
+        self.idle += dt;
+        if self.idle > 0.016 {
+            self.steps = 0;
+        }
+        let delta = input - self.last;
+        if delta.abs() >= 0.0005 {
+            // Require similar steps so a noisy rebound after a flick doesn't
+            // look like a ramp. Quantized sticks often alternate 1 and 2 counts.
+            let consistent = delta * self.previous_delta > 0.0
+                && delta.abs() <= 2.1 * self.previous_delta.abs()
+                && self.previous_delta.abs() <= 2.1 * delta.abs();
+            self.steps = if consistent { self.steps.saturating_add(1) } else { 1 };
+            self.previous_delta = delta;
+            self.last = input;
+            self.idle = 0.0;
+        }
+        self.steps >= 4
+    }
+}
+
 /// Filter state for one stick.
 #[derive(Debug, Clone, Default)]
 pub struct DriftFilter {
@@ -165,6 +197,7 @@ pub struct DriftFilter {
     anchor: Vec2,
     still_since: Option<Instant>,
     average: Vec2,
+    motion: [Motion; 2],
     smoothed: Vec2,
     held: Vec2,
     awake: bool,
@@ -202,8 +235,13 @@ impl DriftFilter {
         };
         let center = self.recentre(cfg, p, home, now, dt);
         let p = Vec2::new(remap(p.x, center.x, target.x), remap(p.y, center.y, target.y));
-        let p = self.smooth(cfg, p, dt);
-        let p = self.hold(cfg, p, target);
+        let tracking = if cfg.smoothing_ms > 0.0 && cfg.jitter_band > 0.0 {
+            [self.motion[0].tracking(p.x, dt), self.motion[1].tracking(p.y, dt)]
+        } else {
+            [false; 2]
+        };
+        let p = self.smooth(cfg, p, dt, tracking);
+        let p = self.hold(cfg, p, target, tracking);
         self.rest_lock(cfg, p, target, now)
     }
 
@@ -250,25 +288,40 @@ impl DriftFilter {
         center
     }
 
-    fn smooth(&mut self, cfg: &AntiDriftStick, p: Vec2, dt: f64) -> Vec2 {
-        let gap = dist(p, self.smoothed);
-        if cfg.smoothing_ms <= 0.0 || cfg.jitter_band <= 0.0 || gap < 0.002 {
+    fn smooth(&mut self, cfg: &AntiDriftStick, p: Vec2, dt: f64, tracking: [bool; 2]) -> Vec2 {
+        let band = cfg.jitter_band;
+        if cfg.smoothing_ms <= 0.0 || band <= 0.0 || p == self.smoothed {
             self.smoothed = p;
             return p;
         }
-        let low_pass = 1.0 - (-dt * 1000.0 / cfg.smoothing_ms).exp();
-        let follow = ((gap - cfg.jitter_band) / cfg.jitter_band).clamp(0.0, 1.0);
-        let a = low_pass + (1.0 - low_pass) * follow;
-        self.smoothed.x += (p.x - self.smoothed.x) * a;
-        self.smoothed.y += (p.y - self.smoothed.y) * a;
+        // Keep vertical noise or movement from unlocking horizontal steering.
+        // Blend to direct tracking over half a band.
+        let slow = 1.0 - (-dt * 1000.0 / cfg.smoothing_ms).exp();
+        let axis = |prev: f64, input: f64, moving: bool| {
+            let gap = (input - prev).abs();
+            if moving || gap >= 1.5 * band || gap < 1e-6 || input.abs() >= 1.0 {
+                return input;
+            }
+            let follow = ((gap - band) / (0.5 * band)).max(0.0);
+            prev + (input - prev) * (slow + (1.0 - slow) * follow)
+        };
+        self.smoothed = Vec2::new(axis(self.smoothed.x, p.x, tracking[0]), axis(self.smoothed.y, p.y, tracking[1]));
         self.smoothed
     }
 
-    fn hold(&mut self, cfg: &AntiDriftStick, p: Vec2, target: Vec2) -> Vec2 {
+    fn hold(&mut self, cfg: &AntiDriftStick, p: Vec2, target: Vec2, tracking: [bool; 2]) -> Vec2 {
         let h = cfg.hold_threshold;
-        if h <= 0.0 || dist(p, self.held) > h || dist(p, target) <= h || p.len() >= FULL_DEFLECTION {
-            self.held = p;
-        }
+        let axis = |held: f64, v: f64, center: f64, moving: bool| {
+            if moving || h <= 0.0 || (v - held).abs() > 2.0 * h || (v - center).abs() <= h || v.abs() >= FULL_DEFLECTION {
+                v
+            } else {
+                // Move only the excess past the hold band so crossing the
+                // threshold does not cause a full threshold-sized jump.
+                held.clamp(v - h, v + h)
+            }
+        };
+        self.held =
+            Vec2::new(axis(self.held.x, p.x, target.x, tracking[0]), axis(self.held.y, p.y, target.y, tracking[1]));
         self.held
     }
 
@@ -355,7 +408,7 @@ pub fn analyze_drift(samples: &[(Duration, Vec2)]) -> Option<DriftMeasurement> {
         level: DriftLevel::Custom,
         auto_center: true,
         max_correction: (offset + jitter).clamp(0.06, 0.2),
-        spike_filter_ms: if spikes { 12.0 } else { 6.0 },
+        spike_filter_ms: if spikes { 12.0 } else { 0.0 },
         smoothing_ms: match jitter {
             j if j < 0.01 => 8.0,
             j if j < 0.03 => 20.0,
@@ -395,6 +448,85 @@ mod tests {
     fn noise(t: u64) -> f64 {
         let n = (t / 4).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40;
         n as f64 / (1u64 << 23) as f64 - 1.0
+    }
+
+    #[test]
+    fn random_noise_does_not_pull_a_long_hold_off_target() {
+        let cfg = AntiDriftStick::preset(DriftLevel::Light);
+        for period in [1, 4, 8] {
+            let mut seed = 127357u32;
+            let mut noise = || {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                seed as f64 / u32::MAX as f64 * 2.0 - 1.0
+            };
+            let mut filter = DriftFilter::default();
+            let start = Instant::now();
+            let mut input = ZERO;
+            let mut squared_error = 0.0;
+            for t in 0..60200 {
+                if t % period == 0 {
+                    input = Vec2::new(0.30 + 0.025 * noise(), 0.02 * noise());
+                }
+                let out = filter.update(&cfg, input, ZERO, start + Duration::from_millis(t));
+                if t >= 200 {
+                    squared_error += (out.x - 0.30).powi(2);
+                }
+            }
+            let rms = (squared_error / 60000.0).sqrt();
+            assert!(rms < if period == 1 { 0.0035 } else { 0.005 }, "{period} ms reports: {rms}");
+        }
+    }
+
+    #[test]
+    fn vertical_movement_cannot_unlock_horizontal_steering() {
+        let cfg = AntiDriftStick::preset(DriftLevel::Light);
+        let out = run(cfg, 100, |t| {
+            if t < 50 { Vec2::new(0.3, 0.0) } else { Vec2::new(0.305, 1.0) }
+        });
+        assert_eq!(out[99], Vec2::new(0.3, 1.0));
+    }
+
+    #[test]
+    fn gradual_steering_tracks_each_report_after_four_changes() {
+        let cfg = AntiDriftStick::preset(DriftLevel::Light);
+        for period in [1, 4, 8] {
+            let x = |t: u64| 0.30 + (t.saturating_sub(50) / period) as f64 * 0.004;
+            let out = run(cfg, 120, |t| Vec2::new(x(t), 0.0));
+            for t in 50 + 4 * period..120 {
+                assert!((out[t as usize].x - x(t)).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn light_stabilizes_partial_steering_and_tracks_corrections() {
+        let cfg = AntiDriftStick::preset(DriftLevel::Light);
+        for period in [1, 4, 8] {
+            let out = run(cfg, 1200, |t| {
+                let t = t / period * 4;
+                Vec2::new(0.30 + 0.025 * noise(t), 0.02 * noise(t + 333))
+            });
+            let held = &out[200..];
+            let min = held.iter().map(|p| p.x).fold(1.0, f64::min);
+            let max = held.iter().map(|p| p.x).fold(-1.0, f64::max);
+            let mean = held.iter().map(|p| p.x).sum::<f64>() / held.len() as f64;
+            assert!((mean - 0.30).abs() < 0.01);
+            assert!(max - min < 0.005, "{period} ms reports: {min}..{max}");
+        }
+        let out = run(cfg, 150, |t| {
+            Vec2::new(
+                match t {
+                    0..=99 => 0.30,
+                    100..=119 => 0.35,
+                    120..=129 => -0.30,
+                    _ => 0.0,
+                },
+                0.0,
+            )
+        });
+        assert!((out[104].x - 0.35).abs() < 0.01);
+        assert_eq!(out[120].x, -0.30);
+        assert_eq!(out[130], ZERO);
     }
 
     #[test]

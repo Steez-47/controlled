@@ -522,7 +522,12 @@ impl LinuxVirtualGamepad {
         }
         let dev = builder.build().map_err(|e| DriverError::from_io(UINPUT_PATH, e))?;
         info!("created uinput device \"{VIRTUAL_DEVICE_NAME}\"");
-        Ok(Self { dev, last: None, last_buttons: None, events: Vec::with_capacity(OUT_AXES.len() + OUT_KEYS.len()) })
+        Ok(Self {
+            dev,
+            last: None,
+            last_buttons: None,
+            events: Vec::with_capacity(OUT_AXES.len() + OUT_KEYS.len() + 1),
+        })
     }
 
     /// The `/dev/input/eventN` nodes of the virtual device (for diagnostics/tests).
@@ -533,6 +538,26 @@ impl LinuxVirtualGamepad {
     /// The sysfs path of the virtual device.
     pub fn syspath(&mut self) -> Option<PathBuf> {
         self.dev.get_syspath().ok()
+    }
+}
+
+fn write_frame(fd: std::os::fd::RawFd, events: &[InputEvent]) -> std::io::Result<()> {
+    let bytes = std::mem::size_of_val(events);
+    loop {
+        // SAFETY: evdev InputEvent is transparent over Linux input_event.
+        // The initialized slice remains live for the entire synchronous write.
+        let n = unsafe { libc::write(fd, events.as_ptr().cast(), bytes) };
+        if n < 0 {
+            let err = std::io::Error::last_os_error();
+            if err.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(err);
+        }
+        if n as usize != bytes {
+            return Err(std::io::Error::new(std::io::ErrorKind::WriteZero, "incomplete uinput frame"));
+        }
+        return Ok(());
     }
 }
 
@@ -558,7 +583,10 @@ impl VirtualGamepadBackend for LinuxVirtualGamepad {
         if self.events.is_empty() {
             return Ok(());
         }
-        self.dev.emit(&self.events)?;
+        // Include SYN_REPORT in the same write so the game can consume the
+        // frame without waiting for a second syscall.
+        self.events.push(InputEvent::new(EventType::SYNCHRONIZATION.0, SynchronizationCode::SYN_REPORT.0, 0));
+        write_frame(self.dev.as_raw_fd(), &self.events)?;
         self.last = Some(values);
         self.last_buttons = Some(s.buttons);
         Ok(())
@@ -834,10 +862,30 @@ mod tests {
         let sys = pad.syspath().expect("syspath");
         let name = fs::read_to_string(sys.join("name")).unwrap();
         assert_eq!(name.trim(), VIRTUAL_DEVICE_NAME);
+        let node = pad.dev_nodes().pop().expect("virtual event node");
+        // udev applies user access asynchronously after node creation.
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let mut reader = loop {
+            match Device::open(&node) {
+                Ok(dev) => break dev,
+                Err(_) if std::time::Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+                Err(e) => panic!("opening {node:?}: {e}"),
+            }
+        };
+        reader.set_nonblocking(true).unwrap();
         let s = ProcessedGamepadState {
             left: StickOutput { output: Vec2::new(0.5, 0.5), ..Default::default() },
             ..Default::default()
         };
         pad.emit(&s).unwrap();
+        let frame: Vec<_> = reader.fetch_events().unwrap().collect();
+        assert!(frame.iter().any(|e| matches!(
+            e.destructure(),
+            EventSummary::AbsoluteAxis(_, AbsoluteAxisCode::ABS_X, 16384)
+        )));
+        assert!(matches!(
+            frame.last().unwrap().destructure(),
+            EventSummary::Synchronization(_, SynchronizationCode::SYN_REPORT, _)
+        ));
     }
 }

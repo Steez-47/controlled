@@ -13,8 +13,8 @@ const ZOOM = 0.4;
 
 const LEVELS: { value: DriftLevel; label: string; hint: string }[] = [
   { value: 'off', label: 'Off', hint: 'Raw stick, no filtering' },
-  { value: 'light', label: 'Light', hint: 'Re-centring and gentle jitter smoothing' },
-  { value: 'medium', label: 'Medium', hint: 'Adds spike removal and a 10% rest lock' },
+  { value: 'light', label: 'Light', hint: 'Steady steering with no rest lock' },
+  { value: 'medium', label: 'Medium', hint: 'Stronger hold and a 10% rest lock' },
   { value: 'strong', label: 'Strong', hint: 'Heavier smoothing and a 16% rest lock' },
   { value: 'maximum', label: 'Max', hint: 'Everything turned up, 24% rest lock' },
   { value: 'custom', label: 'Custom', hint: 'Your own values, or the drift test result' },
@@ -22,8 +22,8 @@ const LEVELS: { value: DriftLevel; label: string; hint: string }[] = [
 
 const SUMMARY: Record<DriftLevel, string> = {
   off: 'The stick is passed through unchanged.',
-  light: 'For a small steady offset. No added deadzone and no delay on real movements.',
-  medium: 'A good first try. Small nudges under 10% are ignored while the stick is at rest.',
+  light: 'For steady steering. Holds small changes within 0.7% per axis and passes quick turns immediately.',
+  medium: 'For noisier holds. The stick wakes at 10% and quick turns pass without spike delay.',
   strong: 'For obvious drift with jitter. Pushes under 16% from rest are ignored.',
   maximum: 'For a badly worn stick. You will feel it: pushes under 24% from rest do nothing, and flicks arrive about 12 ms later.',
   custom: 'Tuned by you or by the drift test.',
@@ -134,7 +134,7 @@ function StickCard({
           <Slider label="Jitter smoothing" value={config.smoothing_ms} min={0} max={150} step={1} format={ms} onChange={(v) => tune({ smoothing_ms: v })} hint="Averages out small wiggles. Large movements are not delayed." />
           <Slider label="Jitter size" value={config.jitter_band} min={0} max={0.25} step={0.005} format={pct} onChange={(v) => tune({ jitter_band: v })} hint="Wiggles up to this size are smoothed." />
           <Slider label="Spike filter" value={config.spike_filter_ms} min={0} max={30} step={1} format={ms} onChange={(v) => tune({ spike_filter_ms: v })} hint="A sudden jump must last this long to count. Delays flicks by the same amount." />
-          <Slider label="Hold steady" value={config.hold_threshold} min={0} max={0.08} step={0.001} format={pct} onChange={(v) => tune({ hold_threshold: v })} hint="Freezes the output until the stick moves more than this." />
+          <Slider label="Hold steady" value={config.hold_threshold} min={0} max={0.08} step={0.001} format={pct} onChange={(v) => tune({ hold_threshold: v })} hint="Holds each axis separately after smoothing. Higher values can hide fine steering adjustments." />
           <Toggle label="Auto re-centre while still" checked={config.auto_center} onChange={(v) => tune({ auto_center: v })} hint="Learns the new rest position after 0.75 s without movement." />
           <Slider label="Re-centre limit" value={config.max_correction} min={0} max={0.35} step={0.005} format={pct} disabled={!config.auto_center} onChange={(v) => tune({ max_correction: v })} hint="A small push held perfectly still within this limit is treated as drift too." />
           {hasCenter && (
