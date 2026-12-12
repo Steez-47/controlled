@@ -25,4 +25,10 @@ PY
 if command -v update-desktop-database >/dev/null; then
     update-desktop-database "$data/applications"
 fi
+desktop_dir=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
+for shortcut in "$desktop_dir/Controlled.desktop" "$desktop_dir/controlled.desktop"; do
+    if [[ -f "$shortcut" ]]; then
+        install -Dm755 "$data/applications/controlled.desktop" "$shortcut"
+    fi
+done
 echo "Installed Controlled at $dest"
