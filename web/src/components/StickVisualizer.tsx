@@ -2,27 +2,27 @@
 // all 8 inner deadzone shapes, all 6 outer boundary shapes, angle-snap wedges,
 // anti-deadzone floor overlay, outer ring, live reticles + trails, and drag-to-test input.
 
-import { Crosshair, Grid3x3, Lock, Orbit, ShieldAlert, Unlock } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Crosshair, Lock, Orbit, SlidersHorizontal, Move, MousePointer2, Radar, RotateCcw } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { deadzoneParams, processStick, stickMapper } from '../math/deadzone';
 import type { StickConfig, StickTelemetry, Vec2 } from '../math/types';
 import { circularity, CIRC_BINS } from '../hooks/circularity';
 import type { StickId, Studio } from '../hooks/useControllerStudio';
-import { cx, fx, pct } from './ui';
+import { cx, fx, pct, Segmented, Toggle } from './ui';
+import { Popover } from './Header';
 
 const C = {
-  raw: '#22d3ee',
-  out: '#34d399',
-  adz: '#f59e0b',
+  raw: '#53dfc5',
+  out: '#ad95ff',
+  adz: '#ffc16b',
   snap: '#38bdf8',
-  diagSnap: '#c084fc',
-  ring: '#c084fc',
-  gate: '#3a4657',
-  grid: '#151c26',
-  axis: '#222c39',
-  ink: '#8f9cb0',
+  diagSnap: '#ed96ee',
+  ring: '#ed96ee',
+  gate: '#7b7893',
+  axis: '#444153',
+  ink: '#b5b2c9',
 };
-const EXTENT = 1.14;
+const EXTENT = 1.19;
 const TRAIL = 46;
 
 const rgba = (hex: string, a: number) => {
@@ -101,33 +101,40 @@ function renderStatic(ctx: CanvasRenderingContext2D, size: number, cfg: StickCon
   const rawPoly = (pts: Vec2[]) => poly(pts.map((q) => inverseCalibrate(q, cfg)));
 
   ctx.clearRect(0, 0, size, size);
-  const bg = ctx.createRadialGradient(c, c, 0, c, c, c * 1.1);
-  bg.addColorStop(0, '#0d131b');
-  bg.addColorStop(1, '#07090d');
+  const bg = ctx.createRadialGradient(c, c, 0, c, c, k);
+  bg.addColorStop(0, 'rgba(115,84,218,0.06)');
+  bg.addColorStop(0.86, 'rgba(115,84,218,0.13)');
+  bg.addColorStop(1, 'rgba(148,113,255,0.21)');
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, size, size);
-
-  // Cartesian reference grid
-  ctx.lineWidth = 1;
-  for (let i = -10; i <= 10; i++) {
-    const v = i / 10;
-    ctx.strokeStyle = i % 5 === 0 ? C.axis : C.grid;
-    ctx.beginPath();
-    ctx.moveTo(X(v), Y(-EXTENT));
-    ctx.lineTo(X(v), Y(EXTENT));
-    ctx.moveTo(X(-EXTENT), Y(v));
-    ctx.lineTo(X(EXTENT), Y(v));
-    ctx.stroke();
-  }
-
-  // Output square limit
+  ctx.beginPath();
+  ctx.arc(c, c, k, 0, Math.PI * 2);
+  ctx.fill();
+  // The physical gate stays circular even for square output mappings.
   const unitSquare = new Path2D();
   unitSquare.rect(X(-1), Y(1), 2 * k, 2 * k);
-  ctx.strokeStyle = 'rgba(148,163,184,0.16)';
-  ctx.setLineDash([3, 5]);
   ctx.lineWidth = 1;
+  ctx.strokeStyle = C.axis;
+  ctx.setLineDash([3, 5]);
   ctx.stroke(unitSquare);
+  for (const r of [0.25, 0.5, 0.75]) ctx.stroke(poly(circlePts(r)));
   ctx.setLineDash([]);
+  ctx.strokeStyle = '#77728a';
+  for (const sign of [-1, 1]) {
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(X(sign * 0.94), Y(side));
+      ctx.lineTo(X(sign), Y(side));
+      ctx.lineTo(X(sign), Y(side * 0.94));
+      ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = '#66617b';
+  ctx.beginPath();
+  ctx.moveTo(X(-1.06), c);
+  ctx.lineTo(X(1.06), c);
+  ctx.moveTo(c, Y(-1.06));
+  ctx.lineTo(c, Y(1.06));
+  ctx.stroke();
 
   // ── Angular snap wedges (cardinal & diagonal) ──
   const cSnap = Math.max(0, Math.min(20, cfg.cardinal_snap_deg ?? 0));
@@ -187,14 +194,20 @@ function renderStatic(ctx: CanvasRenderingContext2D, size: number, cfg: StickCon
         vert.push({ x: v, y: t });
         horz.push({ x: t, y: v });
       }
-      const a = i === 0 ? 0.42 : 0.2;
+      const a = i === 0 ? 0.6 : 0.29;
       drawLine(vert, a);
       drawLine(horz, a);
     }
     for (const r of [0.25, 0.5, 0.75, 1]) {
       const pts = circlePts(r, 144);
       pts.push(pts[0]);
-      drawLine(pts, r === 1 ? 0.58 : 0.3);
+      if (r === 1) {
+        ctx.shadowColor = C.out;
+        ctx.shadowBlur = 8;
+        ctx.lineWidth = 1.7;
+      }
+      drawLine(pts, r === 1 ? 0.95 : 0.42);
+      ctx.shadowBlur = 0;
     }
   }
 
@@ -236,16 +249,16 @@ function renderStatic(ctx: CanvasRenderingContext2D, size: number, cfg: StickCon
   ctx.arc(X(0), Y(0), k, 0, Math.PI * 2);
   ctx.stroke();
   ctx.lineWidth = 1;
-  for (let d = 0; d < 360; d += 15) {
+  for (let d = 0; d < 360; d += 2) {
     const a = (d * Math.PI) / 180;
-    const inner = d % 45 === 0 ? 0.95 : 0.975;
-    ctx.strokeStyle = d % 45 === 0 ? '#4b586b' : '#2c3644';
+    const inner = d % 10 === 0 ? 1.058 : 1.032;
+    ctx.strokeStyle = d % 10 === 0 ? '#a4a0bc' : '#68647e';
     ctx.beginPath();
     ctx.moveTo(X(Math.cos(a) * inner), Y(Math.sin(a) * inner));
-    ctx.lineTo(X(Math.cos(a)), Y(Math.sin(a)));
+    ctx.lineTo(X(Math.cos(a) * 1.012), Y(Math.sin(a) * 1.012));
     ctx.stroke();
   }
-  ctx.strokeStyle = rgba(C.raw, 0.4);
+  ctx.strokeStyle = rgba(C.raw, 0.85);
   ctx.setLineDash([1, 3]);
   ctx.stroke(rawPoly(circlePts(1)));
   ctx.setLineDash([]);
@@ -256,8 +269,8 @@ function renderStatic(ctx: CanvasRenderingContext2D, size: number, cfg: StickCon
   gateClip.arc(X(0), Y(0), k * 1.0, 0, Math.PI * 2);
   ctx.save();
   ctx.clip(gateClip);
-  ctx.fillStyle = 'rgba(203,213,225,0.10)';
-  ctx.strokeStyle = 'rgba(226,232,240,0.68)';
+  ctx.fillStyle = rgba(C.out, 0.3);
+  ctx.strokeStyle = '#e2d7ff';
   ctx.lineWidth = 1.25;
   const B = 1.6;
   const dzPaths: Path2D[] = [];
@@ -300,7 +313,7 @@ function renderStatic(ctx: CanvasRenderingContext2D, size: number, cfg: StickCon
   ctx.restore();
 
   // ── Outer deadzone ──
-  ctx.strokeStyle = 'rgba(226,232,240,0.5)';
+  ctx.strokeStyle = rgba(C.raw, 0.72);
   ctx.setLineDash([6, 4]);
   ctx.lineWidth = 1.25;
   const outerPts = cfg.inner_shape === 'square' || cfg.inner_shape === 'cross' ? rectPts(-dOut, -dOut, dOut, dOut) : circlePts(dOut);
@@ -317,15 +330,15 @@ function renderStatic(ctx: CanvasRenderingContext2D, size: number, cfg: StickCon
   }
 
   // Axis labels
-  ctx.font = `500 ${Math.max(8, size * 0.018)}px 'JetBrains Mono', ui-monospace, monospace`;
+  ctx.font = `500 ${Math.max(10, size * 0.023)}px 'Geist Mono Variable', ui-monospace, monospace`;
   ctx.fillStyle = C.ink;
-  ctx.globalAlpha = 0.6;
+  ctx.globalAlpha = 1;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('+Y', X(0), Y(EXTENT - 0.05));
   ctx.fillText('−Y', X(0), Y(-EXTENT + 0.05));
-  ctx.fillText('−X', X(-EXTENT + 0.06), Y(0.03));
-  ctx.fillText('+X', X(EXTENT - 0.06), Y(0.03));
+  ctx.fillText('−X', X(-EXTENT + 0.06), Y(0));
+  ctx.fillText('+X', X(EXTENT - 0.06), Y(0));
   ctx.globalAlpha = 1;
 }
 
@@ -342,6 +355,7 @@ export interface StickCanvasProps {
 export function StickCanvas({ studio, stick, layers, hold, focused, onFocus }: StickCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const repaint = useRef(true);
   const staticRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState(420);
   const draggingRef = useRef(false);
@@ -359,7 +373,7 @@ export function StickCanvas({ studio, stick, layers, hold, focused, onFocus }: S
     const measure = () => {
       const w = el.clientWidth;
       const h = el.clientHeight || w;
-      setSize(Math.max(200, Math.floor(Math.min(w, h))));
+      setSize(Math.max(100, Math.floor(Math.min(w, h))));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -377,6 +391,7 @@ export function StickCanvas({ studio, stick, layers, hold, focused, onFocus }: S
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     renderStatic(ctx, size, cfg, layers);
+    repaint.current = true;
   }, [cfgKey, size]);
 
   useEffect(() => {
@@ -412,10 +427,27 @@ export function StickCanvas({ studio, stick, layers, hold, focused, onFocus }: S
       }
     };
 
+    // Once the trail fades, leave the cached frame on screen until input changes.
+    let previous: StickTelemetry | undefined;
+    let tail = TRAIL;
     const draw = () => {
       raf = requestAnimationFrame(draw);
       const live = studio.liveRef.current;
       const st: StickTelemetry = stick === 'left' ? live.frame.left_stick : live.frame.right_stick;
+      const circ = circularity.get(stick);
+      if (
+        previous?.raw.x !== st.raw.x ||
+        previous.raw.y !== st.raw.y ||
+        previous.output.x !== st.output.x ||
+        previous.output.y !== st.output.y ||
+        previous.outer_ring_active !== st.outer_ring_active
+      ) {
+        tail = TRAIL;
+        previous = st;
+      }
+      if (!tail && !repaint.current && !circ.active && !circ.bins.some(Boolean)) return;
+      if (tail) tail--;
+      repaint.current = false;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
       if (staticRef.current) ctx.drawImage(staticRef.current, 0, 0, size, size);
@@ -438,7 +470,6 @@ export function StickCanvas({ studio, stick, layers, hold, focused, onFocus }: S
       }
 
       // Circularity test polygon
-      const circ = circularity.get(stick);
       if (circ.active || circ.bins.some((b) => b > 0)) {
         ctx.strokeStyle = rgba(C.raw, 0.9);
         ctx.fillStyle = rgba(C.raw, 0.06);
@@ -535,11 +566,11 @@ export function StickCanvas({ studio, stick, layers, hold, focused, onFocus }: S
   };
 
   return (
-    <div ref={wrapRef} className="relative flex aspect-square w-full items-center justify-center">
+    <div ref={wrapRef} className="relative flex h-full min-h-0 min-w-0 items-center justify-center">
       <canvas
         ref={canvasRef}
         style={{ width: size, height: size, touchAction: 'none' }}
-        className={cx('cursor-crosshair rounded-lg', focused && 'ring-1 ring-line-2')}
+        className={cx('cursor-crosshair rounded-lg', focused && 'ring-1 ring-out/40')}
         aria-label={`${stick} stick visualizer — drag to simulate input, hold Shift to snap to 45°`}
         onPointerDown={(e) => {
           onFocus?.();
@@ -560,9 +591,6 @@ export function StickCanvas({ studio, stick, layers, hold, focused, onFocus }: S
           if (!holdRef.current) studio.setStickOverride(stick, null);
         }}
       />
-      <span className="pointer-events-none absolute top-2 left-3 text-[10px] font-semibold tracking-[0.18em] text-ink-3">
-        {stick === 'left' ? 'LEFT STICK' : 'RIGHT STICK'}
-      </span>
     </div>
   );
 }
@@ -585,11 +613,13 @@ export type ViewMode = 'left' | 'right' | 'both';
 export function StickVisualizer({
   studio,
   view,
+  onView,
   focus,
   onFocus,
 }: {
   studio: Studio;
   view: ViewMode;
+  onView: (v: ViewMode) => void;
   focus: StickId;
   onFocus: (s: StickId) => void;
 }) {
@@ -611,195 +641,175 @@ export function StickVisualizer({
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
-      studio.setStickOverride(target, null);
     };
   }, [sweep, sweepRadius, target, studio.setStickOverride]);
 
-  const snap = (v: Vec2) => {
-    setSweep(false);
-    studio.setStickOverride(target, v);
-  };
+  const override = studio.setStickOverride;
+  useEffect(() => () => override(target, null), [override, target]);
 
+  const release = () => {
+    setSweep(false);
+    override(target, null);
+  };
+  const sticks: StickId[] = view === 'both' ? ['left', 'right'] : [view];
   return (
-    <div className="flex min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-3 py-2">
-        <ToolToggle active={layers.grid} onClick={() => setLayers((l) => ({ ...l, grid: !l.grid }))} title="Warped coordinate grid">
-          <Grid3x3 size={13} /> Warped Grid
-        </ToolToggle>
-        <ToolToggle active={layers.antiDz} onClick={() => setLayers((l) => ({ ...l, antiDz: !l.antiDz }))} title="Anti-deadzone output floor overlay" color="rl">
-          <ShieldAlert size={13} /> Anti-DZ Floor
-        </ToolToggle>
-        <ToolToggle active={hold} onClick={() => setHold((h) => !h)} title="Keep the dragged position after releasing the mouse">
-          {hold ? <Lock size={13} /> : <Unlock size={13} />} Hold
-        </ToolToggle>
-        <div className="mx-1 h-4 w-px bg-line" />
-        <div className="flex items-center gap-0.5" role="group" aria-label="Snap stick to direction">
-          {SNAPS.map((s) => (
-            <button
-              key={s.title}
-              type="button"
-              title={s.title}
-              onClick={() => snap(s.v)}
-              className="num flex h-[24px] w-[24px] items-center justify-center rounded text-[13px] text-ink-2 hover:bg-panel-3 hover:text-ink"
-            >
-              {s.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            title="Release (return to live input)"
-            onClick={() => {
-              setSweep(false);
-              studio.setStickOverride(target, null);
-            }}
-            className="flex h-[24px] items-center gap-1 rounded px-1.5 text-[11px] text-ink-2 hover:bg-panel-3 hover:text-ink"
-          >
-            <Crosshair size={13} /> Release
-          </button>
+    <section className="monitor surface">
+      <div className="monitor-head">
+        <Radar size={18} className="text-out" />
+        <h2>Stick monitor</h2>
+        <div className="ml-auto">
+          <Segmented
+            value={view}
+            onChange={onView}
+            options={[
+              { value: 'left', label: 'Left', hint: 'Left stick (1)' },
+              { value: 'right', label: 'Right', hint: 'Right stick (2)' },
+              { value: 'both', label: 'Both', hint: 'Both sticks (3)' },
+            ]}
+          />
         </div>
-        <div className="mx-1 h-4 w-px bg-line" />
-        <ToolToggle active={sweep} onClick={() => setSweep((s) => !s)} title="Animate a circular sweep around the gate" color="raw">
-          <Orbit size={13} className={sweep ? 'animate-spin [animation-duration:3s]' : ''} /> Sweep
-        </ToolToggle>
+        <Popover title="Display layers" trigger={<SlidersHorizontal size={16} />}>
+          <Toggle checked={layers.grid} onChange={(grid) => setLayers({ ...layers, grid })} label="Warped grid" />
+          <Toggle checked={layers.antiDz} onChange={(antiDz) => setLayers({ ...layers, antiDz })} label="Anti-deadzone floor" />
+          <div className="space-y-2 border-t border-line p-2 text-xs text-ink-2">
+            <div>
+              <span className="text-ink">□</span> Inner deadzone
+            </div>
+            <div>
+              <span className="text-rl">○</span> Anti-deadzone floor
+            </div>
+            <div>
+              <span className="text-ring">○</span> Outer ring
+            </div>
+          </div>
+        </Popover>
+      </div>
+      <div className="plot">
+        <div className={cx('grid min-h-0 flex-1 gap-2', view === 'both' ? 'grid-cols-2' : 'grid-cols-1')}>
+          {sticks.map((s) => (
+            <div key={s} className="flex min-h-0 flex-col">
+              {view === 'both' && (
+                <button onClick={() => onFocus(s)} className={cx('py-1 text-xs capitalize', focus === s ? 'text-out' : 'text-ink-3')}>
+                  {s} stick
+                </button>
+              )}
+              <StickCanvas
+                studio={studio}
+                stick={s}
+                layers={layers}
+                hold={hold || sweep}
+                focused={view === 'both' && focus === s}
+                onFocus={() => onFocus(s)}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="hint">
+          <MousePointer2 size={13} /> Drag to simulate <span>·</span> Shift to snap 45°
+        </div>
+      </div>
+      <div className="plot-tools">
+        <button
+          aria-pressed={hold}
+          title="Hold position after dragging"
+          onClick={() => {
+            if (hold) release();
+            setHold(!hold);
+          }}
+        >
+          <Lock />
+          Hold
+        </button>
+        <button aria-pressed={sweep} title="Animate a circular sweep" onClick={() => (sweep ? release() : setSweep(true))}>
+          <Orbit />
+          Sweep
+        </button>
         {sweep && (
-          <select
-            value={sweepRadius}
-            onChange={(e) => setSweepRadius(Number(e.target.value))}
-            className="num rounded border border-line bg-panel-2 px-1 py-0.5 text-[11px] text-ink"
-            aria-label="Sweep radius"
-          >
+          <select value={sweepRadius} onChange={(e) => setSweepRadius(Number(e.target.value))} className="text-xs" aria-label="Sweep radius">
             {[1, 0.9, 0.75, 0.5, 0.25].map((r) => (
               <option key={r} value={r}>
-                r={r}
+                {r * 100}%
               </option>
             ))}
           </select>
         )}
-        <span className="ml-auto hidden text-[11px] text-ink-3 xl:inline">drag to test · shift = 45° snap</span>
-      </div>
-
-      <div className={cx('grid min-h-0 flex-1 gap-3 p-3', view === 'both' ? 'grid-cols-2' : 'grid-cols-1')}>
-        {(view === 'both' ? (['left', 'right'] as StickId[]) : [view]).map((s) => (
-          <div key={s} className="mx-auto w-full" style={{ maxWidth: view === 'both' ? undefined : 'min(100%, 62vh)' }}>
-            <StickCanvas studio={studio} stick={s} layers={layers} hold={hold || sweep} focused={view === 'both' && focus === s} onFocus={() => onFocus(s)} />
+        <Popover
+          title="Snap to direction"
+          trigger={
+            <>
+              <Move />
+              Snap
+            </>
+          }
+        >
+          <div className="snap-grid">
+            {SNAPS.map((s) => (
+              <button
+                key={s.title}
+                title={s.title}
+                onClick={() => {
+                  setSweep(false);
+                  override(target, s.v);
+                }}
+              >
+                {s.label}
+              </button>
+            ))}
+            <button title="Center" onClick={release}>
+              <Crosshair />
+            </button>
           </div>
-        ))}
+        </Popover>
+        <button title="Release simulated input" onClick={release}>
+          <RotateCcw />
+          Release
+        </button>
       </div>
-
-      <Legend />
-      {(view === 'both' ? (['left', 'right'] as StickId[]) : [view]).map((s) => (
+      {sticks.map((s) => (
         <TelemetryStrip key={s} studio={studio} stick={s} label={view === 'both'} />
       ))}
-    </div>
-  );
-}
-
-function ToolToggle({
-  active,
-  onClick,
-  title,
-  children,
-  color = 'out',
-}: {
-  active: boolean;
-  onClick: () => void;
-  title: string;
-  children: ReactNode;
-  color?: 'out' | 'rl' | 'raw';
-}) {
-  const col = { out: 'var(--color-out)', rl: 'var(--color-rl)', raw: 'var(--color-raw)' }[color];
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-pressed={active}
-      onClick={onClick}
-      className={cx(
-        'flex h-[24px] items-center gap-1 rounded border px-2 text-[11px] font-medium transition-colors',
-        active ? 'bg-panel-3 text-ink' : 'border-transparent text-ink-3 hover:text-ink-2',
-      )}
-      style={active ? { borderColor: `color-mix(in srgb, ${col} 55%, transparent)`, color: col } : undefined}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Legend() {
-  const items: [string, string, string][] = [
-    ['var(--color-raw)', 'Raw input', 'ring'],
-    ['var(--color-out)', 'Virtual output', 'dot'],
-    ['rgba(226,232,240,0.7)', 'Inner deadzone', 'square'],
-    ['var(--color-rl)', 'Anti-DZ floor', 'ring'],
-    ['var(--color-ring)', 'Outer ring / snap', 'ring'],
-  ];
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-2 text-[11px] text-ink-3">
-      {items.map(([c, l, shape]) => (
-        <span key={l} className="flex items-center gap-1.5">
-          <span
-            className={cx(
-              'inline-block h-2 w-2',
-              shape === 'ring' && 'rounded-full border-[1.5px]',
-              shape === 'dot' && 'rounded-full',
-              shape === 'square' && 'rounded-[1px] opacity-70',
-            )}
-            style={shape === 'ring' ? { borderColor: c } : { background: c }}
-          />
-          {l}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-// ───────────────────────────── Telemetry strip ─────────────────────────────
-
-function Readout({ label, value, color, wide }: { label: string; value: string; color?: string; wide?: boolean }) {
-  return (
-    <div className={cx('flex flex-col gap-0.5 px-3 py-2', wide && 'min-w-[120px]')}>
-      <span className="label !text-[9px]">{label}</span>
-      <span className="num text-[12.5px] whitespace-pre" style={{ color: color ?? 'var(--color-ink)' }}>
-        {value}
-      </span>
-    </div>
+    </section>
   );
 }
 
 export function TelemetryStrip({ studio, stick, label }: { studio: Studio; stick: StickId; label?: boolean }) {
   const st = stick === 'left' ? studio.snapshot.frame.left_stick : studio.snapshot.frame.right_stick;
   const cfg = stick === 'left' ? studio.profile.left_stick : studio.profile.right_stick;
-  const rawR = Math.hypot(st.raw.x, st.raw.y);
-  const outR = Math.hypot(st.output.x, st.output.y);
-  const angle = ((Math.atan2(st.output.y, st.output.x) * 180) / Math.PI + 360) % 360;
   const diag = processStick({ x: Math.SQRT1_2, y: Math.SQRT1_2 }, cfg);
-  const diagReach = Math.hypot(diag.x, diag.y);
-
   return (
-    <div className="mx-3 mb-3 flex flex-wrap items-stretch divide-x divide-line overflow-hidden rounded-lg border border-line bg-panel-2">
-      {label && (
-        <div className="flex items-center px-3 text-[10px] font-semibold tracking-[0.16em] text-ink-3">{stick === 'left' ? 'L' : 'R'}</div>
-      )}
-      <Readout label="Raw x, y" value={`${fx(st.raw.x)} ${fx(st.raw.y)}`} color="var(--color-raw)" wide />
-      <Readout label="Output x, y" value={`${fx(st.output.x)} ${fx(st.output.y)}`} color="var(--color-out)" wide />
-      <Readout label="Angle" value={`${outR > 0.001 ? angle.toFixed(1) : '—'}°`} />
-      <Readout label="Raw r" value={pct(rawR)} color="var(--color-raw)" />
-      <Readout label="Out r" value={pct(outR)} color="var(--color-out)" />
-      <Readout label="45° Reach" value={diagReach.toFixed(3)} />
-      <div className="flex flex-1 items-center justify-end gap-2 px-3 py-2">
-        <span className="num rounded bg-panel-3 px-2 py-1 text-[10.5px] font-semibold tracking-wider text-ink-2 uppercase">
+    <div className="telemetry">
+      <div className="metrics metric-head">
+        <span>{label ? stick + ' stick' : 'Signal'}</span>
+        <span>X axis</span>
+        <span>Y axis</span>
+        <span>Radius</span>
+        <span>Angle</span>
+      </div>
+      {(['raw', 'output'] as const).map((k) => {
+        const v = st[k];
+        const r = Math.hypot(v.x, v.y);
+        const angle = ((Math.atan2(v.y, v.x) * 180) / Math.PI + 360) % 360;
+        return (
+          <div key={k} className="metrics num">
+            <span className={cx('flex items-center gap-2 font-sans font-medium', k === 'raw' ? 'text-raw' : 'text-out')}>
+              <i className={cx('dot border-[1.5px]', k === 'output' && 'bg-out')} />
+              {k === 'raw' ? 'Raw input' : 'Output'}
+            </span>
+            <span>{fx(v.x)}</span>
+            <span>{fx(v.y)}</span>
+            <span>{pct(r)}</span>
+            <span>{r > 0.001 ? angle.toFixed(1) + '°' : '—'}</span>
+          </div>
+        );
+      })}
+      <div className="mt-2 flex justify-between gap-1 text-[11px] text-ink-3">
+        <span className="capitalize">
           {cfg.inner_shape} → {cfg.outer_shape}
         </span>
-        {cfg.outer_ring.enabled && (
-          <span
-            className={cx(
-              'num rounded px-2 py-1 text-[10.5px] font-semibold tracking-wider',
-              st.outer_ring_active ? 'bg-ring text-obsidian' : 'bg-panel-3 text-ink-3',
-            )}
-          >
-            RING {st.outer_ring_active ? 'ON' : 'OFF'}
-          </span>
-        )}
+        {cfg.outer_ring.enabled && <span className="text-ring">Ring {st.outer_ring_active ? 'on' : 'off'}</span>}
+        <span>
+          45° reach <span className="num text-ink-2">{Math.hypot(diag.x, diag.y).toFixed(3)}</span>
+        </span>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 // Tabbed customization panel — deadzones, curves & anti-deadzone, calibration, triggers.
 
-import { CircleDot, Crosshair, Gauge, MousePointer2, RefreshCcw, Spline, Square, Target } from 'lucide-react';
+import { CircleDot, Crosshair, Gauge, MousePointer2, RefreshCcw, Spline, Scan, Target, Copy } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { processStick } from '../math/deadzone';
 import type {
@@ -24,10 +24,10 @@ import { Button, cx, pct, Section, Segmented, Select, Slider, Toggle } from './u
 export type TabId = 'deadzones' | 'curves' | 'calibration' | 'triggers';
 
 const TABS: { id: TabId; label: string; icon: ReactNode }[] = [
-  { id: 'deadzones', label: 'Deadzones', icon: <Square size={13} /> },
-  { id: 'curves', label: 'Curves & Anti-DZ', icon: <Spline size={13} /> },
-  { id: 'calibration', label: 'Calibration', icon: <Target size={13} /> },
-  { id: 'triggers', label: 'Triggers', icon: <Gauge size={13} /> },
+  { id: 'deadzones', label: 'Deadzones', icon: <Scan size={16} /> },
+  { id: 'curves', label: 'Curves', icon: <Spline size={16} /> },
+  { id: 'calibration', label: 'Calibration', icon: <Target size={16} /> },
+  { id: 'triggers', label: 'Triggers', icon: <Gauge size={16} /> },
 ];
 
 const INNER_OPTS: { value: InnerShape; label: string; hint: string }[] = [
@@ -64,8 +64,8 @@ const ANTI_DZ_OPTS: { value: AntiDeadzoneShape; label: string }[] = [
 ];
 
 const RESCALE_OPTS: { value: DeadzoneRescale; label: string; hint: string }[] = [
-  { value: 'scaled', label: 'Scaled (0 → 1)', hint: 'Remap [inner, outer] smoothly to [0, 1]' },
-  { value: 'clipped', label: 'Clipped (raw slope)', hint: 'Zero inside inner deadzone, preserve original slope outside' },
+  { value: 'scaled', label: 'Scaled', hint: 'Remap [inner, outer] smoothly to [0, 1]' },
+  { value: 'clipped', label: 'Clipped', hint: 'Zero inside inner deadzone, preserve original slope outside' },
 ];
 
 const CURVE_MODE_OPTS: { value: CurveMode; label: string; hint: string }[] = [
@@ -86,7 +86,29 @@ const BINDING_LABELS: Record<OuterRingBinding, string> = {
   btn_rb: 'RB / R1',
 };
 
-function ShapeGrid<T extends string>({
+const shapePaths: Record<InnerShape | OuterShape, ReactNode> = {
+  none: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M6 18 18 6" />
+    </>
+  ),
+  circle: <circle cx="12" cy="12" r="9" />,
+  square: <rect x="3" y="3" width="18" height="18" rx="1" />,
+  diamond: <path d="M12 2 22 12 12 22 2 12Z" />,
+  cross: <path d="M9 3H15V9H21V15H15V21H9V15H3V9H9Z" />,
+  ellipse: <ellipse cx="12" cy="12" rx="10" ry="6.5" />,
+  superellipse: <path d="M12 3C19 3 21 5 21 12S19 21 12 21 3 19 3 12 5 3 12 3Z" />,
+  hybrid: (
+    <>
+      <circle cx="12" cy="12" r="6.5" />
+      <path d="M12 2V8M12 16V22M2 12H8M16 12H22" />
+    </>
+  ),
+  octagon: <path d="M8 3H16L21 8V16L16 21H8L3 16V8Z" />,
+};
+
+function ShapeGrid<T extends InnerShape | OuterShape>({
   options,
   value,
   onChange,
@@ -98,24 +120,14 @@ function ShapeGrid<T extends string>({
   cols?: 3 | 4;
 }) {
   return (
-    <div className={cx('grid gap-1', cols === 4 ? 'grid-cols-4' : 'grid-cols-3')} role="radiogroup">
+    <div className={cx('grid gap-2', cols === 4 ? 'grid-cols-4' : 'grid-cols-3')} role="radiogroup">
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            title={o.hint}
-            onClick={() => onChange(o.value)}
-            className={cx(
-              'rounded-md border px-1.5 py-1.5 text-[11px] font-medium transition-colors',
-              active
-                ? 'border-out/60 bg-out/15 text-out'
-                : 'border-line bg-panel-2 text-ink-2 hover:border-line-2 hover:text-ink',
-            )}
-          >
+          <button key={o.value} type="button" role="radio" aria-checked={active} title={o.hint} onClick={() => onChange(o.value)} className="shape">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" aria-hidden>
+              {shapePaths[o.value]}
+            </svg>
             {o.label}
           </button>
         );
@@ -140,7 +152,7 @@ export function ControlPanel({
   const stickTab = tab === 'deadzones' || tab === 'curves' || tab === 'calibration';
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <nav className="flex shrink-0 border-b border-line px-1" role="tablist">
+      <nav className="tuning-tabs" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -150,7 +162,7 @@ export function ControlPanel({
             onClick={() => onTab(t.id)}
             className={cx(
               'relative flex flex-1 items-center justify-center gap-1.5 px-2 py-2.5 text-[11.5px] font-medium whitespace-nowrap transition-colors',
-              tab === t.id ? 'text-ink' : 'text-ink-3 hover:text-ink-2',
+              tab === t.id ? 'text-out' : 'text-ink-2 hover:text-ink',
             )}
           >
             {t.icon}
@@ -160,9 +172,9 @@ export function ControlPanel({
         ))}
       </nav>
       {stickTab && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2">
-          <span className="label">Editing</span>
-          <div className="w-[160px]">
+        <div className="editing">
+          <span>Editing</span>
+          <div className="w-[150px]">
             <Segmented
               size="sm"
               value={stick}
@@ -176,7 +188,7 @@ export function ControlPanel({
           <CopyStickButton studio={studio} from={stick} />
         </div>
       )}
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto">
+      <div key={tab} className="scroll-thin min-h-0 flex-1 overflow-y-auto">
         {tab === 'deadzones' && <DeadzoneTab studio={studio} stick={stick} />}
         {tab === 'curves' && <CurvesTab studio={studio} stick={stick} />}
         {tab === 'calibration' && <CalibrationTab studio={studio} stick={stick} />}
@@ -191,7 +203,7 @@ function CopyStickButton({ studio, from }: { studio: Studio; from: StickId }) {
   return (
     <button
       type="button"
-      className="ml-auto text-[11px] text-ink-3 hover:text-ink"
+      className="ml-auto flex items-center gap-1.5 text-xs text-ink-2 hover:text-out"
       title={`Copy all ${from} stick settings onto the ${to} stick`}
       onClick={() =>
         studio.updateProfile((d) => {
@@ -201,7 +213,7 @@ function CopyStickButton({ studio, from }: { studio: Studio; from: StickId }) {
         })
       }
     >
-      Copy → {to === 'left' ? 'L' : 'R'}
+      <Copy size={13} /> Copy to {to}
     </button>
   );
 }
@@ -219,10 +231,10 @@ function DeadzoneTab({ studio, stick }: { studio: Studio; stick: StickId }) {
   const supportsSplitY = cfg.inner_shape === 'cross' || cfg.inner_shape === 'ellipse' || cfg.inner_shape === 'superellipse';
   return (
     <>
-      <Section title="Inner deadzone shape">
+      <Section title="Inner deadzone">
         <ShapeGrid options={INNER_OPTS} value={cfg.inner_shape} onChange={(v) => set({ inner_shape: v })} cols={4} />
         <Slider
-          label={supportsSplitY ? 'Inner deadzone (X)' : 'Inner deadzone'}
+          label={supportsSplitY ? 'Inner radius (X)' : 'Inner radius'}
           value={cfg.inner_deadzone}
           min={0}
           max={0.5}
@@ -277,42 +289,16 @@ function DeadzoneTab({ studio, stick }: { studio: Studio; stick: StickId }) {
             hint="Snaps near-cardinal inputs cleanly onto the pure X/Y axes after the radial deadzone"
           />
         )}
-        <div className="space-y-1.5 pt-1">
+        <div className="flex items-center justify-between gap-1">
           <span className="text-[12px] text-ink-2">Rescale mode</span>
           <Segmented size="sm" options={RESCALE_OPTS} value={cfg.deadzone_rescale} onChange={(v) => set({ deadzone_rescale: v })} />
         </div>
       </Section>
 
-      <Section title="Angular deadzones (axis snapping)">
+      <Section title="Outer boundary">
+        <ShapeGrid options={OUTER_OPTS} value={cfg.outer_shape} onChange={(v) => set({ outer_shape: v })} cols={3} />
         <Slider
-          label="Cardinal snap (0°/90°/180°/270°)"
-          value={cfg.cardinal_snap_deg}
-          min={0}
-          max={20}
-          step={0.25}
-          onChange={(v) => set({ cardinal_snap_deg: v })}
-          format={(v) => `±${v.toFixed(1)}°`}
-          accent="raw"
-          hint="Locks stick angles within ±N° of horizontal/vertical onto pure cardinal axes"
-          onReset={() => set({ cardinal_snap_deg: 0 })}
-        />
-        <Slider
-          label="Diagonal snap (45°/135°/225°/315°)"
-          value={cfg.diagonal_snap_deg}
-          min={0}
-          max={20}
-          step={0.25}
-          onChange={(v) => set({ diagonal_snap_deg: v })}
-          format={(v) => `±${v.toFixed(1)}°`}
-          accent="ring"
-          hint="Locks stick angles within ±N° of true 45° diagonals"
-          onReset={() => set({ diagonal_snap_deg: 0 })}
-        />
-      </Section>
-
-      <Section title="Outer deadzone & boundary shape">
-        <Slider
-          label="Outer deadzone"
+          label="Outer radius"
           value={cfg.outer_deadzone}
           min={0.5}
           max={1.2}
@@ -322,10 +308,6 @@ function DeadzoneTab({ studio, stick }: { studio: Studio; stick: StickId }) {
           hint="Raw radius at which output saturates to 100%"
           onReset={() => set({ outer_deadzone: 0.96 })}
         />
-        <div className="space-y-1.5">
-          <span className="text-[12px] text-ink-2">Outer boundary shape</span>
-          <ShapeGrid options={OUTER_OPTS} value={cfg.outer_shape} onChange={(v) => set({ outer_shape: v })} cols={3} />
-        </div>
         {cfg.outer_shape === 'square' && (
           <>
             <Slider
@@ -355,6 +337,32 @@ function DeadzoneTab({ studio, stick }: { studio: Studio; stick: StickId }) {
           />
         )}
         <BoundaryReadout cfg={cfg} />
+      </Section>
+      <Section title="Angle snapping">
+        <Slider
+          label="Cardinal snap"
+          value={cfg.cardinal_snap_deg}
+          min={0}
+          max={20}
+          step={0.25}
+          onChange={(v) => set({ cardinal_snap_deg: v })}
+          format={(v) => `±${v.toFixed(1)}°`}
+          accent="raw"
+          hint="Locks stick angles within ±N° of horizontal/vertical onto pure cardinal axes"
+          onReset={() => set({ cardinal_snap_deg: 0 })}
+        />
+        <Slider
+          label="Diagonal snap"
+          value={cfg.diagonal_snap_deg}
+          min={0}
+          max={20}
+          step={0.25}
+          onChange={(v) => set({ diagonal_snap_deg: v })}
+          format={(v) => `±${v.toFixed(1)}°`}
+          accent="ring"
+          hint="Locks stick angles within ±N° of true 45° diagonals"
+          onReset={() => set({ diagonal_snap_deg: 0 })}
+        />
       </Section>
     </>
   );
@@ -423,9 +431,36 @@ function CurvesTab({ studio, stick }: { studio: Studio; stick: StickId }) {
         />
       </Section>
       <Section title="Scale, rotation & axes">
-        <Slider label="Horizontal scale" value={cfg.horizontal_scale} min={0} max={2} step={0.01} onChange={(v) => set({ horizontal_scale: v })} format={(v) => `×${v.toFixed(2)}`} onReset={() => set({ horizontal_scale: 1 })} />
-        <Slider label="Vertical scale" value={cfg.vertical_scale} min={0} max={2} step={0.01} onChange={(v) => set({ vertical_scale: v })} format={(v) => `×${v.toFixed(2)}`} onReset={() => set({ vertical_scale: 1 })} />
-        <Slider label="Rotation" value={cfg.rotation_deg} min={-45} max={45} step={0.1} onChange={(v) => set({ rotation_deg: v })} format={(v) => `${v.toFixed(1)}°`} onReset={() => set({ rotation_deg: 0 })} />
+        <Slider
+          label="Horizontal scale"
+          value={cfg.horizontal_scale}
+          min={0}
+          max={2}
+          step={0.01}
+          onChange={(v) => set({ horizontal_scale: v })}
+          format={(v) => `×${v.toFixed(2)}`}
+          onReset={() => set({ horizontal_scale: 1 })}
+        />
+        <Slider
+          label="Vertical scale"
+          value={cfg.vertical_scale}
+          min={0}
+          max={2}
+          step={0.01}
+          onChange={(v) => set({ vertical_scale: v })}
+          format={(v) => `×${v.toFixed(2)}`}
+          onReset={() => set({ vertical_scale: 1 })}
+        />
+        <Slider
+          label="Rotation"
+          value={cfg.rotation_deg}
+          min={-45}
+          max={45}
+          step={0.1}
+          onChange={(v) => set({ rotation_deg: v })}
+          format={(v) => `${v.toFixed(1)}°`}
+          onReset={() => set({ rotation_deg: 0 })}
+        />
         <div className="grid grid-cols-3 gap-x-4">
           <Toggle label="Invert X" checked={cfg.invert_x} onChange={(v) => set({ invert_x: v })} />
           <Toggle label="Invert Y" checked={cfg.invert_y} onChange={(v) => set({ invert_y: v })} />
@@ -465,8 +500,26 @@ function CalibrationTab({ studio, stick }: { studio: Studio; stick: StickId }) {
           </Button>
         }
       >
-        <Slider label="Center X" value={cal.center_x} min={-0.3} max={0.3} step={0.001} onChange={(v) => setCal({ center_x: v })} accent="raw" onReset={() => setCal({ center_x: 0 })} />
-        <Slider label="Center Y" value={cal.center_y} min={-0.3} max={0.3} step={0.001} onChange={(v) => setCal({ center_y: v })} accent="raw" onReset={() => setCal({ center_y: 0 })} />
+        <Slider
+          label="Center X"
+          value={cal.center_x}
+          min={-0.3}
+          max={0.3}
+          step={0.001}
+          onChange={(v) => setCal({ center_x: v })}
+          accent="raw"
+          onReset={() => setCal({ center_x: 0 })}
+        />
+        <Slider
+          label="Center Y"
+          value={cal.center_y}
+          min={-0.3}
+          max={0.3}
+          step={0.001}
+          onChange={(v) => setCal({ center_y: v })}
+          accent="raw"
+          onReset={() => setCal({ center_y: 0 })}
+        />
       </Section>
       <Section title="Circularity test">
         <CircularityTest stick={stick} />
@@ -474,23 +527,75 @@ function CalibrationTab({ studio, stick }: { studio: Studio; stick: StickId }) {
       <Section
         title="Per-side outer calibration"
         right={
-          <button type="button" className="text-[11px] text-ink-3 hover:text-ink" onClick={() => setCal({ scale_pos_x: 1, scale_neg_x: 1, scale_pos_y: 1, scale_neg_y: 1 })}>
+          <button
+            type="button"
+            className="text-[11px] text-ink-3 hover:text-ink"
+            onClick={() => setCal({ scale_pos_x: 1, scale_neg_x: 1, scale_pos_y: 1, scale_neg_y: 1 })}
+          >
             reset
           </button>
         }
       >
         <div className="grid grid-cols-2 gap-x-5 gap-y-3">
-          <Slider label="+X (right)" value={cal.scale_pos_x} min={0.5} max={1.2} step={0.001} onChange={(v) => setCal({ scale_pos_x: v })} accent="raw" />
-          <Slider label="−X (left)" value={cal.scale_neg_x} min={0.5} max={1.2} step={0.001} onChange={(v) => setCal({ scale_neg_x: v })} accent="raw" />
-          <Slider label="+Y (up)" value={cal.scale_pos_y} min={0.5} max={1.2} step={0.001} onChange={(v) => setCal({ scale_pos_y: v })} accent="raw" />
-          <Slider label="−Y (down)" value={cal.scale_neg_y} min={0.5} max={1.2} step={0.001} onChange={(v) => setCal({ scale_neg_y: v })} accent="raw" />
+          <Slider
+            label="+X (right)"
+            value={cal.scale_pos_x}
+            min={0.5}
+            max={1.2}
+            step={0.001}
+            onChange={(v) => setCal({ scale_pos_x: v })}
+            accent="raw"
+          />
+          <Slider
+            label="−X (left)"
+            value={cal.scale_neg_x}
+            min={0.5}
+            max={1.2}
+            step={0.001}
+            onChange={(v) => setCal({ scale_neg_x: v })}
+            accent="raw"
+          />
+          <Slider
+            label="+Y (up)"
+            value={cal.scale_pos_y}
+            min={0.5}
+            max={1.2}
+            step={0.001}
+            onChange={(v) => setCal({ scale_pos_y: v })}
+            accent="raw"
+          />
+          <Slider
+            label="−Y (down)"
+            value={cal.scale_neg_y}
+            min={0.5}
+            max={1.2}
+            step={0.001}
+            onChange={(v) => setCal({ scale_neg_y: v })}
+            accent="raw"
+          />
         </div>
         <p className="text-[11px] leading-relaxed text-ink-3">Raw reach on each side. If your stick tops out at 0.92 to the right, set +X to 0.92.</p>
       </Section>
       <Section title="Outer ring binding">
         <Toggle label="Enable outer ring" checked={cfg.outer_ring.enabled} onChange={(v) => setRing({ enabled: v })} accent="ring" />
-        <Slider label="Ring radius" value={cfg.outer_ring.radius} min={0.3} max={1.0} step={0.005} onChange={(v) => setRing({ radius: v })} format={(v) => pct(v)} accent="ring" disabled={!cfg.outer_ring.enabled} />
-        <Toggle label="Invert (active inside ring)" checked={cfg.outer_ring.invert} onChange={(v) => setRing({ invert: v })} accent="ring" disabled={!cfg.outer_ring.enabled} />
+        <Slider
+          label="Ring radius"
+          value={cfg.outer_ring.radius}
+          min={0.3}
+          max={1.0}
+          step={0.005}
+          onChange={(v) => setRing({ radius: v })}
+          format={(v) => pct(v)}
+          accent="ring"
+          disabled={!cfg.outer_ring.enabled}
+        />
+        <Toggle
+          label="Invert (active inside ring)"
+          checked={cfg.outer_ring.invert}
+          onChange={(v) => setRing({ invert: v })}
+          accent="ring"
+          disabled={!cfg.outer_ring.enabled}
+        />
         <Select
           label="Virtual button"
           value={cfg.outer_ring.binding}
@@ -508,7 +613,12 @@ function RingStatus({ studio, stick }: { studio: Studio; stick: StickId }) {
   const cfg = stick === 'left' ? studio.profile.left_stick : studio.profile.right_stick;
   if (!cfg.outer_ring.enabled) return null;
   return (
-    <div className={cx('flex items-center justify-between rounded-md border px-3 py-2 text-[11.5px]', st.outer_ring_active ? 'border-ring/60 bg-ring/10 text-ring' : 'border-line text-ink-3')}>
+    <div
+      className={cx(
+        'flex items-center justify-between rounded-md border px-3 py-2 text-[11.5px]',
+        st.outer_ring_active ? 'border-ring/60 bg-ring/10 text-ring' : 'border-line text-ink-3',
+      )}
+    >
       <span>Ring state</span>
       <span className="num font-semibold">{st.outer_ring_active ? `ACTIVE → ${cfg.outer_ring.binding.toUpperCase()}` : 'idle'}</span>
     </div>
@@ -625,7 +735,13 @@ function TriggerColumn({ studio, which }: { studio: Studio; which: TriggerId }) 
   return (
     <Section
       title={which === 'left' ? 'L2 / LT — left trigger' : 'R2 / RT — right trigger'}
-      right={<CurveThumb curve={cfg.response_curve === 'custom_spline' ? 'linear' : cfg.response_curve} exponent={cfg.curve_exponent} className="h-7 w-7" />}
+      right={
+        <CurveThumb
+          curve={cfg.response_curve === 'custom_spline' ? 'linear' : cfg.response_curve}
+          exponent={cfg.curve_exponent}
+          className="h-7 w-7"
+        />
+      }
     >
       <TriggerBar studio={studio} which={which} />
       <div className="flex items-center gap-2 rounded-md border border-dashed border-line px-2.5 py-1.5">
@@ -653,16 +769,55 @@ function TriggerColumn({ studio, which }: { studio: Studio; which: TriggerId }) 
         />
       </div>
       <div className="grid grid-cols-2 gap-x-5 gap-y-3">
-        <Slider label="Inner deadzone" value={cfg.inner_deadzone} min={0} max={0.5} step={0.001} onChange={(v) => set({ inner_deadzone: v })} format={(v) => pct(v)} />
-        <Slider label="Outer deadzone" value={cfg.outer_deadzone} min={0.5} max={1} step={0.001} onChange={(v) => set({ outer_deadzone: v })} format={(v) => pct(v)} />
+        <Slider
+          label="Inner deadzone"
+          value={cfg.inner_deadzone}
+          min={0}
+          max={0.5}
+          step={0.001}
+          onChange={(v) => set({ inner_deadzone: v })}
+          format={(v) => pct(v)}
+        />
+        <Slider
+          label="Outer deadzone"
+          value={cfg.outer_deadzone}
+          min={0.5}
+          max={1}
+          step={0.001}
+          onChange={(v) => set({ outer_deadzone: v })}
+          format={(v) => pct(v)}
+        />
       </div>
       <CurvePills value={cfg.response_curve} onChange={(c: ResponseCurve) => set({ response_curve: c })} includeSpline={false} />
       {cfg.response_curve === 'power' && (
-        <Slider label="Power exponent" value={cfg.curve_exponent} min={0.2} max={4} step={0.01} onChange={(v) => set({ curve_exponent: v })} format={(v) => `t^${v.toFixed(2)}`} />
+        <Slider
+          label="Power exponent"
+          value={cfg.curve_exponent}
+          min={0.2}
+          max={4}
+          step={0.01}
+          onChange={(v) => set({ curve_exponent: v })}
+          format={(v) => `t^${v.toFixed(2)}`}
+        />
       )}
-      <Toggle label="Hair trigger" checked={cfg.hair_trigger_enabled} onChange={(v) => set({ hair_trigger_enabled: v })} accent="dodge" hint="Snap to 100% once the normalised pull crosses the threshold" />
+      <Toggle
+        label="Hair trigger"
+        checked={cfg.hair_trigger_enabled}
+        onChange={(v) => set({ hair_trigger_enabled: v })}
+        accent="dodge"
+        hint="Snap to 100% once the normalised pull crosses the threshold"
+      />
       {cfg.hair_trigger_enabled && (
-        <Slider label="Hair threshold" value={cfg.hair_trigger_threshold} min={0.01} max={1} step={0.005} onChange={(v) => set({ hair_trigger_threshold: v })} format={(v) => pct(v, 0)} accent="dodge" />
+        <Slider
+          label="Hair threshold"
+          value={cfg.hair_trigger_threshold}
+          min={0.01}
+          max={1}
+          step={0.005}
+          onChange={(v) => set({ hair_trigger_threshold: v })}
+          format={(v) => pct(v, 0)}
+          accent="dodge"
+        />
       )}
     </Section>
   );

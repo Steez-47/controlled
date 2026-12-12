@@ -78,7 +78,7 @@ export function SensitivityHeatmap({ a, b, raw }: SensitivityHeatmapProps) {
     if (!ctx) return;
     const { X, Y, k } = viewTransform(size, EXTENT);
     ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = '#07090d';
+    ctx.fillStyle = '#101014';
     ctx.fillRect(0, 0, size, size);
     if (image) {
       ctx.save();
@@ -256,7 +256,7 @@ export function SensitivityHeatmap({ a, b, raw }: SensitivityHeatmapProps) {
             </div>
             <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink-3">
               <span className="inline-flex items-center gap-1">
-                <span className="h-[9px] w-[9px] rounded-sm" style={{ background: `rgb(${DEADZONE_RGB.join(',')})`, outline: '1px solid #2a3442' }} />
+                <span className="h-[9px] w-[9px] rounded-sm" style={{ background: `rgb(${DEADZONE_RGB.join(',')})`, outline: '1px solid #41414f' }} />
                 Deadzone (0)
               </span>
               <span className="inline-flex items-center gap-1">

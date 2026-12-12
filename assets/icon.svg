@@ -1,20 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256" fill="none">
   <title>Controlled</title>
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#18202c"/>
-      <stop offset="1" stop-color="#07090d"/>
+    <linearGradient id="rim" x1="50" y1="38" x2="184" y2="225" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#dfd8ff"/>
+      <stop offset=".44" stop-color="#a28aff"/>
+      <stop offset="1" stop-color="#6540da"/>
     </linearGradient>
-    <linearGradient id="arc" x1="52" y1="44" x2="196" y2="212" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#22d3ee"/>
-      <stop offset="1" stop-color="#34d399"/>
+    <linearGradient id="shell" x1="91" y1="45" x2="152" y2="205" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#c6b6ff"/>
+      <stop offset=".52" stop-color="#a088ff"/>
+      <stop offset="1" stop-color="#8258ff"/>
     </linearGradient>
+    <path id="body" d="M86 46C56 46 38 62 29 91L9 162C-2 203 36 228 65 200L97 168H159L191 200C220 228 258 203 247 162L227 91C218 62 200 46 170 46Z"/>
   </defs>
-  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
-  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="#2a3442" stroke-width="3"/>
-  <!-- The stick gate, open on the right: it reads as a C. -->
-  <path d="M 182.4 73.6 A 77 77 0 1 0 182.4 182.4" fill="none" stroke="url(#arc)" stroke-width="30" stroke-linecap="round"/>
-  <!-- Thumbstick pushed toward the opening. -->
-  <circle cx="151" cy="128" r="35" fill="#e8eef6"/>
-  <circle cx="151" cy="128" r="17" fill="none" stroke="#0c1016" stroke-width="7"/>
+  <use xlink:href="#body" transform="translate(0 9)" fill="#5530bd"/>
+  <use xlink:href="#body" fill="url(#shell)" stroke="url(#rim)" stroke-width="4"/>
+  <path d="M51 110H101M76 85V135" stroke="#21193d" stroke-width="17" stroke-linecap="round"/>
+  <g fill="#21193d">
+    <circle cx="165" cy="124" r="13"/>
+    <circle cx="194" cy="95" r="13"/>
+  </g>
+  <path d="M113 148H143" stroke="#f4efff" stroke-width="6" stroke-linecap="round"/>
 </svg>

@@ -164,8 +164,15 @@ export class DaemonError extends Error {
   }
 }
 
+declare global {
+  interface Window {
+    controlledDesktop?: { origin: string; version: string; updates: boolean };
+  }
+}
+
 function resolveOrigin(): string {
   try {
+    if (window.controlledDesktop) return window.controlledDesktop.origin;
     const q = new URLSearchParams(window.location.search).get('daemon');
     if (q) {
       localStorage.setItem('controlled.daemon', q);

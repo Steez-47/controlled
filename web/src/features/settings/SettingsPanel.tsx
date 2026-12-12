@@ -123,12 +123,12 @@ export function SettingsPanel({ studio }: { studio: Studio }) {
         </div>
         <div>
           <Toggle
-            label="Open quietly in the background"
+            label={window.controlledDesktop ? "Start quietly at login" : "Open quietly in the background"}
             checked={view.start_in_background}
             disabled={busy}
             onChange={(v) => change({ start_in_background: v })}
           />
-          <p className="text-[11.5px] text-ink-3">No browser window when Controlled starts. Click the app icon again to open this studio.</p>
+          <p className="text-[11.5px] text-ink-3">Keep the studio hidden at startup. Click the app icon to open it.</p>
         </div>
       </Card>
 

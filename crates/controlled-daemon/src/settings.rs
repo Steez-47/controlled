@@ -66,6 +66,11 @@ pub fn default_autostart_dir() -> PathBuf {
 
 /// This executable, even if it was replaced on disk since it started.
 pub fn current_exe() -> io::Result<PathBuf> {
+    // An AppImage's mounted executable disappears at exit.
+    #[cfg(target_os = "linux")]
+    if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_absolute() && p.is_file()) {
+        return Ok(image);
+    }
     let exe = std::env::current_exe()?;
     match exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
         Some(s) => Ok(PathBuf::from(s)),

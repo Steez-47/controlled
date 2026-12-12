@@ -1,0 +1,72 @@
+name: Controlled nightly
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 13 * * *'
+
+permissions:
+  contents: write
+
+concurrency: controlled-nightly
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check for new commits
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh release view nightly --json body --jq .body 2>/dev/null || true)
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "$previous" == "Built from $GITHUB_SHA" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.changes.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install desktop dependencies and run tests
+        if: steps.changes.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+          rustup update stable
+          npm ci --prefix web
+          npm test --prefix web
+          npm run build --prefix web
+          cargo test --workspace --locked
+      - name: Build signed AppImage
+        if: steps.changes.outputs.skip != 'true'
+        working-directory: web
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          : "${TAURI_SIGNING_PRIVATE_KEY:?Configure the Controlled nightly signing key}"
+          version="0.2.0-nightly.$(date -u +%Y%m%d%H%M%S)"
+          npm run desktop:build -- --config "{\"version\":\"$version\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
+          cd ../target/release/bundle/appimage
+          mv ./*.AppImage Controlled-x86_64.AppImage
+          signature=$(cat ./*.AppImage.sig)
+          test -n "$signature"
+          jq -n --arg version "$version" --arg signature "$signature" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/nightly/Controlled-x86_64.AppImage" \
+            '{version: $version, platforms: {"linux-x86_64": {url: $url, signature: $signature}}}' > latest.json
+      - name: Publish nightly
+        if: steps.changes.outputs.skip != 'true'
+        working-directory: target/release/bundle/appimage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view nightly >/dev/null || gh release create nightly --target "$GITHUB_SHA" --prerelease --title "Controlled nightly" --notes "First build"
+          gh release upload nightly Controlled-x86_64.AppImage --clobber
+          gh release upload nightly latest.json --clobber
+          gh release edit nightly --notes "Built from $GITHUB_SHA"

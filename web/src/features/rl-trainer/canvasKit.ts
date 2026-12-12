@@ -4,18 +4,18 @@ import type { Vec2 } from '../../math/types';
 import type { SpeedflipGrade } from './speedflipAnalyzer';
 
 export const C = {
-  raw: '#22d3ee',
-  out: '#34d399',
-  rl: '#f59e0b',
+  raw: '#53dfc5',
+  out: '#ad95ff',
+  rl: '#ffc16b',
   dodge: '#fb7185',
-  ring: '#c084fc',
+  ring: '#ed96ee',
   gate: '#3a4657',
-  line2: '#2a3442',
+  line2: '#41414f',
   grid: '#151c26',
   axis: '#222c39',
-  ink: '#d5dde8',
-  ink2: '#8f9cb0',
-  ink3: '#5b687c',
+  ink: '#f3f2f8',
+  ink2: '#b9b8c8',
+  ink3: '#9291a5',
 } as const;
 
 export const GRADE_COLOR: Record<SpeedflipGrade, string> = { S: C.out, A: C.raw, B: C.ring, C: C.rl, D: C.dodge };
@@ -59,7 +59,7 @@ export function makePlane(w: number, h: number, extent = 1.14): Plane {
 export function drawPlaneBase(ctx: CanvasRenderingContext2D, w: number, h: number, p: Plane, extent = 1.14) {
   const bg = ctx.createRadialGradient(p.cx, p.cy, 0, p.cx, p.cy, Math.max(w, h) * 0.6);
   bg.addColorStop(0, '#0d131b');
-  bg.addColorStop(1, '#07090d');
+  bg.addColorStop(1, '#101014');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
   ctx.lineWidth = 1;

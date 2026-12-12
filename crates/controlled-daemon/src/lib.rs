@@ -341,6 +341,9 @@ impl AppState {
 /// Only allow browser origins on this machine (the Vite dev server or the
 /// daemon itself); arbitrary websites must not drive the local daemon.
 pub fn is_local_origin(origin: &[u8]) -> bool {
+    if origin == b"tauri://localhost" {
+        return true;
+    }
     let Ok(s) = std::str::from_utf8(origin) else { return false };
     let rest = s.strip_prefix("http://").or_else(|| s.strip_prefix("https://"));
     let Some(rest) = rest else { return false };
@@ -406,6 +409,8 @@ mod tests {
 
     #[test]
     fn local_origins() {
+        assert!(is_local_origin(b"tauri://localhost"));
+        assert!(!is_local_origin(b"tauri://localhost.invalid"));
         assert!(is_local_origin(b"http://localhost:5173"));
         assert!(is_local_origin(b"http://127.0.0.1:47321"));
         assert!(is_local_origin(b"http://[::1]:5173"));

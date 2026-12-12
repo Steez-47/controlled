@@ -31,9 +31,10 @@ export const fx = (v: number, d = 3) => (v >= 0 ? ' ' : '') + v.toFixed(d);
 
 export function Slider({ label, value, min, max, step = 0.01, onChange, format, accent = 'out', hint, disabled, onReset }: SliderProps) {
   const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
   const fill = ((Math.min(max, Math.max(min, value)) - min) / (max - min)) * 100;
   return (
-    <div className={cx('group', disabled && 'pointer-events-none opacity-40')} title={hint}>
+    <div className={cx('group slider-group', disabled && 'pointer-events-none opacity-40')} title={hint}>
       <div className="flex items-baseline justify-between gap-2">
         <label htmlFor={id} className="text-[12px] text-ink-2 group-hover:text-ink">
           {label}
@@ -51,13 +52,19 @@ export function Slider({ label, value, min, max, step = 0.01, onChange, format, 
           <input
             type="number"
             className="num w-[68px] rounded border border-transparent bg-transparent px-1 text-right text-[12px] text-ink outline-none hover:border-line focus:border-line-2 focus:bg-panel-3"
-            value={Number(value.toFixed(4))}
+            value={draft ?? Number(value.toFixed(4))}
+            disabled={disabled}
+            onBlur={() => setDraft(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
             step={step}
             min={min}
             max={max}
             onChange={(e) => {
-              const v = Number(e.target.value);
-              if (Number.isFinite(v)) onChange(v);
+              setDraft(e.target.value);
+              const v = e.target.valueAsNumber;
+              if (Number.isFinite(v)) onChange(Math.max(min, Math.min(max, v)));
             }}
             aria-label={`${label} value`}
           />
@@ -67,6 +74,7 @@ export function Slider({ label, value, min, max, step = 0.01, onChange, format, 
       <input
         id={id}
         type="range"
+        disabled={disabled}
         className="slider"
         min={min}
         max={max}
@@ -135,7 +143,7 @@ export function Segmented<T extends string>({
   size?: 'sm' | 'md';
 }) {
   return (
-    <div className="flex rounded-md border border-line bg-panel-2 p-[2px]" role="radiogroup">
+    <div className="segments" role="radiogroup">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -149,9 +157,9 @@ export function Segmented<T extends string>({
             className={cx(
               'flex-1 rounded-[4px] font-medium whitespace-nowrap transition-colors',
               size === 'sm' ? 'px-1.5 py-[3px] text-[11px]' : 'px-2 py-[5px] text-[12px]',
-              active ? 'text-obsidian' : 'text-ink-2 hover:bg-panel-3 hover:text-ink',
+              active ? 'text-ink' : 'text-ink-2 hover:bg-panel-3 hover:text-ink',
             )}
-            style={active ? { background: ACCENTS[accent] } : undefined}
+            style={active ? { color: ACCENTS[accent] } : undefined}
           >
             {o.label}
           </button>

@@ -196,12 +196,12 @@ export function SpeedflipTrainer({ profile, liveLeftOutput, onApplyStickPatch }:
       ctx.font = `700 10px 'JetBrains Mono', ui-monospace, monospace`;
       const tw = ctx.measureText(text).width + 14;
       ctx.fillStyle = on ? rgba(col, 0.9) : 'rgba(22,28,38,0.9)';
-      ctx.strokeStyle = on ? col : '#2a3442';
+      ctx.strokeStyle = on ? col : '#41414f';
       ctx.beginPath();
       ctx.roundRect(x, 10, tw, 18, 9);
       ctx.fill();
       ctx.stroke();
-      label(ctx, text, x + tw / 2, 19.5, on ? '#07090d' : C.ink3, 10);
+      label(ctx, text, x + tw / 2, 19.5, on ? '#101014' : C.ink3, 10);
       return x + tw + 6;
     };
     let x = pill(10, 'JUMP', cur.jump, C.out);

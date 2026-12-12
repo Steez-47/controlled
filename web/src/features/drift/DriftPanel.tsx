@@ -255,7 +255,7 @@ export function DriftPanel({ studio }: { studio: Studio }) {
       </div>
 
       <p className="text-[11.5px] text-ink-3">
-        Applies to every profile, only to what the game receives through the virtual controller. Blue is what your stick reports, green is what the game gets, the dashed ring is the rest lock. Software cannot repair a worn sensor: if drift gets past Max, the stick module needs replacing.
+        Applies to every profile, only to what the game receives through the virtual controller. Teal shows raw input and violet shows what the game receives. The dashed ring marks the rest lock.
       </p>
     </div>
   );

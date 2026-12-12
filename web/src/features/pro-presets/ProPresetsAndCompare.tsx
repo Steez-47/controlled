@@ -86,11 +86,11 @@ export function ProPresetsAndCompare({ activeProfile, liveLeftRaw, onApplyProfil
   const onSaveCopy = useCallback((p: ProPreset) => onCloneToLibrary(presetCopy(p)), [onCloneToLibrary]);
 
   return (
-    <div className="grid grid-cols-1 gap-4 p-4 xl:grid-cols-[400px_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
       <Panel
         icon={<Library size={14} />}
         title="Deadzone preset library"
-        className="flex flex-col xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] [&>div]:flex [&>div]:min-h-0 [&>div]:flex-1 [&>div]:flex-col"
+        className="flex flex-col xl:sticky xl:top-0 xl:max-h-[calc(100vh-120px)] [&>div]:flex [&>div]:min-h-0 [&>div]:flex-1 [&>div]:flex-col"
       >
         <PresetLibrary
           presets={PRO_PRESETS}

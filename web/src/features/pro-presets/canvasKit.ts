@@ -4,16 +4,16 @@ import { useEffect, useState, type RefObject } from 'react';
 import type { Vec2 } from '../../math/types';
 
 export const PALETTE = {
-  raw: '#22d3ee',
-  out: '#34d399',
-  b: '#c084fc',
-  rl: '#f59e0b',
+  raw: '#53dfc5',
+  out: '#ad95ff',
+  b: '#ed96ee',
+  rl: '#ffc16b',
   dodge: '#fb7185',
   gate: '#3a4657',
   grid: '#131a24',
   axis: '#222c39',
-  ink: '#8f9cb0',
-  ink3: '#5b687c',
+  ink: '#b9b8c8',
+  ink3: '#9291a5',
 } as const;
 
 export const rgba = (hex: string, a: number) => {

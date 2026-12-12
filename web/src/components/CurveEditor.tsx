@@ -151,14 +151,14 @@ export function CurveEditor({ studio, stick }: { studio: Studio; stick: StickId 
           aria-label="Response curve: input magnitude versus output"
         >
           {gridLines.map((v) => (
-            <g key={v} stroke={v === 0 || v === 1 ? '#2a3442' : v === 0.5 ? '#1f2833' : '#141a23'} strokeWidth={1}>
+            <g key={v} stroke={v === 0 || v === 1 ? '#41414f' : v === 0.5 ? '#1f2833' : '#141a23'} strokeWidth={1}>
               <line x1={px(v)} y1={py(0)} x2={px(v)} y2={py(1)} />
               <line x1={px(0)} y1={py(v)} x2={px(1)} y2={py(v)} />
             </g>
           ))}
           <line x1={px(0)} y1={py(0)} x2={px(1)} y2={py(1)} stroke="#3a4657" strokeDasharray="3 4" />
           {[0, 0.5, 1].map((v) => (
-            <g key={v} className="num" fontSize={8.5} fill="#5b687c">
+            <g key={v} className="num" fontSize={8.5} fill="#9291a5">
               <text x={px(v)} y={SIZE - 9} textAnchor="middle">
                 {v}
               </text>
@@ -167,16 +167,16 @@ export function CurveEditor({ studio, stick }: { studio: Studio; stick: StickId 
               </text>
             </g>
           ))}
-          <text x={px(1)} y={SIZE - 9} textAnchor="end" fontSize={8} fill="#5b687c" letterSpacing={1.2} dx={-14}>
+          <text x={px(1)} y={SIZE - 9} textAnchor="end" fontSize={8} fill="#9291a5" letterSpacing={1.2} dx={-14}>
             INPUT
           </text>
-          <text x={PAD + 4} y={PAD - 8} fontSize={8} fill="#5b687c" letterSpacing={1.2}>
+          <text x={PAD + 4} y={PAD - 8} fontSize={8} fill="#9291a5" letterSpacing={1.2}>
             OUTPUT
           </text>
 
           <path d={curvePath(f)} fill="none" stroke="var(--color-out)" strokeWidth={2} strokeLinejoin="round" />
           <path ref={guideRef} fill="none" stroke="var(--color-raw)" strokeOpacity={0.35} strokeDasharray="2 3" />
-          <circle ref={dotRef} r={5} fill="var(--color-raw)" stroke="#07090d" strokeWidth={2} cx={px(0)} cy={py(0)} />
+          <circle ref={dotRef} r={5} fill="var(--color-raw)" stroke="#101014" strokeWidth={2} cx={px(0)} cy={py(0)} />
 
           {isSpline &&
             knots.map((k, i) => {
@@ -206,13 +206,13 @@ export function CurveEditor({ studio, stick }: { studio: Studio; stick: StickId 
                     cx={px(k.x)}
                     cy={py(k.y)}
                     r={drag === i || hover === i ? 6 : 4.5}
-                    fill={fixed ? '#2a3442' : '#07090d'}
-                    stroke={fixed ? '#5b687c' : 'var(--color-out)'}
+                    fill={fixed ? '#41414f' : '#101014'}
+                    stroke={fixed ? '#9291a5' : 'var(--color-out)'}
                     strokeWidth={2}
                     pointerEvents="none"
                   />
                   {(drag === i || hover === i) && !fixed && (
-                    <text x={px(k.x) + 9} y={py(k.y) - 9} fontSize={9} fill="#d5dde8" className="num" pointerEvents="none">
+                    <text x={px(k.x) + 9} y={py(k.y) - 9} fontSize={9} fill="#f3f2f8" className="num" pointerEvents="none">
                       {k.x.toFixed(2)}, {k.y.toFixed(2)}
                     </text>
                   )}
@@ -263,8 +263,8 @@ export function CurveThumb({ curve, exponent, className }: { curve: ResponseCurv
   for (let i = 0; i <= 40; i++) d += `${i ? 'L' : 'M'}${(i / 40) * 40},${40 - f(i / 40) * 40}`;
   return (
     <svg viewBox="-2 -2 44 44" className={className} aria-hidden>
-      <rect x={0} y={0} width={40} height={40} fill="none" stroke="#1d2531" />
-      <path d="M0,40L40,0" stroke="#2a3442" strokeDasharray="2 2" />
+      <rect x={0} y={0} width={40} height={40} fill="none" stroke="#303039" />
+      <path d="M0,40L40,0" stroke="#41414f" strokeDasharray="2 2" />
       <path d={d} fill="none" stroke="var(--color-out)" strokeWidth={1.75} />
     </svg>
   );

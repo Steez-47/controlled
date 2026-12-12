@@ -1,8 +1,8 @@
 <img src="assets/icon.svg" width="96" height="96" alt="Controlled logo">
 
-# Controlled — Steam Input Deadzone Clone & Rocket League Controller Studio
+# Controlled — Desktop controller studio
 
-An ultra-low-latency Rust virtual controller daemon + interactive Rocket League deadzone, calibration, and mechanics studio built to replicate and extend **Steam Input** analog stick customization without needing Steam running.
+Tune gamepad deadzones, response curves and calibration in a lightweight Tauri 2 desktop app. Controlled runs its Rust virtual controller engine locally, with a shared React interface for desktop and browser use. Steam is optional.
 
 ## Features
 
@@ -46,7 +46,27 @@ sudo ./scripts/install-linux-udev.sh
 ```
 *(Windows: run `scripts/install-windows-drivers.ps1` to verify/install ViGEmBus and HidHide.)*
 
-### 2. Build Frontend & Run Daemon
+### 2. Run the desktop app on Linux
+
+Use current stable Rust, Node.js 24 or newer, npm, GTK 3, WebKitGTK 4.1 development headers and the Tauri Linux build dependencies. Packaging also needs patchelf. On Fedora the WebKitGTK development package is `webkit2gtk4.1-devel`. The installer uses Python 3.
+
+```bash
+npm ci --prefix web
+npm run desktop --prefix web
+```
+
+To build the portable app and install a user-writable copy with its own launcher and SVG icon, run the following from the repository root.
+
+```bash
+npm run desktop:build --prefix web
+./scripts/install-desktop.sh target/release/bundle/appimage/Controlled_0.1.0_amd64.AppImage
+```
+
+Open **Controlled** in your applications menu. The desktop app uses the existing profiles, drift settings and Steam preferences. It starts the engine on `127.0.0.1:47321` (override with `CONTROLLED_PORT`) or attaches to a running daemon. Closing the app stops only an engine it started. Minimize the window to keep that engine running while playing. A second launch brings the window forward.
+
+**Settings → Nightly updates** opts the Linux x86_64 AppImage into signed preview builds. The private release feed uses GitHub CLI (`gh auth login`) with read access to the repository. It checks immediately, then daily while running, catching up on launch. A failed check retries after an hour. **Check & install** runs once without changing your preference. New builds take effect on the next launch. Browser and unpackaged builds have no installer. See [nightly release setup](docs/NIGHTLIES.md) for publishing.
+
+#### Browser or standalone daemon
 ```bash
 # Build the Deadzone Studio UI (served directly by controlled-daemon)
 cd web && npm install && npm run build && cd ..
@@ -75,7 +95,7 @@ Turning the setting off removes the block and restores the previous per-game val
 Media controls stay: PS + left stick up/down (volume), left/right (track), click (play/pause) are Steam's own shortcuts. While PS is held, the virtual pad reports no sticks or buttons, so Steam runs each shortcut once and the game ignores it.
 
 ### 5. Start quietly and at login
-**Settings → Start Controlled when I log in** writes `~/.config/autostart/controlled.desktop`. **Open quietly in the background** stops launches from opening a browser window; clicking the app icon while it is running still opens the studio. `--background` forces a quiet start from the command line.
+**Settings → Start Controlled when I log in** writes `~/.config/autostart/controlled.desktop`. **Start quietly at login** keeps the desktop window hidden until you click the app icon. Existing standalone daemon login entries are preserved. To switch one to the AppImage, stop the standalone daemon, launch the AppImage and toggle the login setting off and back on. `--background` forces a quiet start from the command line.
 
 ### 6. Rocket League under Steam (Proton): avoid the duplicate controller
 Exclusive grab hides only the controller's evdev node. Proton also opens PlayStation pads through `/dev/hidraw`, and with Steam Input on Steam adds its own virtual pad, so the game sees two controllers (Start on the raw one joins a split-screen player). Fix it once:
@@ -96,7 +116,8 @@ or use the **Rocket League Setup** tab. The launch options work whether Steam In
 
 ## Verification Commands
 ```bash
+npm ci --prefix web && npm run build --prefix web
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-cd web && npm test && npm run build
+npm test --prefix web
 ```

@@ -88,7 +88,7 @@ export function CircularityLab({ profile, liveLeftRaw, onApplyCalibration }: Pro
     const p = makePlane(w, h, EXTENT);
     const bg = ctx.createRadialGradient(p.cx, p.cy, 0, p.cx, p.cy, p.size * 0.6);
     bg.addColorStop(0, '#0d131b');
-    bg.addColorStop(1, '#07090d');
+    bg.addColorStop(1, '#101014');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 

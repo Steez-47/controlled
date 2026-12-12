@@ -6,21 +6,13 @@
 # Icon=controlled resolves to the installed copy of assets/icon.svg (XDG icon theme lookup).
 Type=Application
 Version=1.5
-Name=Controlled — Rocket League Deadzone Studio
+Name=Controlled
 GenericName=Controller Deadzone Studio
 Comment=Steam Input–style stick deadzones, curves and squircle mapping for Rocket League
 Icon=controlled
-Exec=sh -c "systemctl --user start controlled-daemon.service; sleep 0.5; xdg-open http://127.0.0.1:47321"
+Exec=controlled-desktop
 Terminal=false
-Categories=Game;Utility;Settings;
+Categories=Utility;
 Keywords=controller;gamepad;deadzone;steam input;rocket league;joystick;dualsense;xbox;
 StartupNotify=false
-Actions=restart;stop;
-
-[Desktop Action restart]
-Name=Restart Daemon
-Exec=systemctl --user restart controlled-daemon.service
-
-[Desktop Action stop]
-Name=Stop Daemon
-Exec=systemctl --user stop controlled-daemon.service
+StartupWMClass=controlled-desktop

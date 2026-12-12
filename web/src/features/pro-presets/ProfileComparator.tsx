@@ -42,7 +42,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, size: number, extent: numbe
   ctx.clearRect(0, 0, size, size);
   const bg = ctx.createRadialGradient(c, c, 0, c, c, c * 1.15);
   bg.addColorStop(0, '#0d131b');
-  bg.addColorStop(1, '#07090d');
+  bg.addColorStop(1, '#101014');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
   ctx.lineWidth = 1;
@@ -266,8 +266,8 @@ function DiffFieldCanvas({ a, b, raw, onDrag }: { a: Profile; b: Profile; raw: V
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="rounded bg-rl px-1.5 py-[1px] text-[10px] font-bold text-obsidian">B − A</span>
-          <span className="truncate text-[12px] font-medium text-ink">Difference vector field</span>
+          <span className="shrink-0 whitespace-nowrap rounded bg-rl px-1.5 py-[1px] text-[10px] font-bold text-obsidian">B − A</span>
+          <span className="truncate text-[12px] font-medium text-ink">Difference</span>
         </div>
         <button
           type="button"
@@ -369,7 +369,7 @@ export function ProfileComparator({ a, b, raw, trail, inputMode, onInputModeChan
         <div className="flex items-center gap-2 text-[11px] text-ink-3">
           <Ruler size={13} className="text-ink-2" />
           <span>
-            Same input drives all three views. Drag any canvas to probe a point; <span className="text-raw">cyan</span> = raw stick.
+            Drag any plot to compare the same <span className="text-raw">raw input</span> across both profiles.
           </span>
         </div>
         <div className="w-[260px]">
@@ -387,8 +387,8 @@ export function ProfileComparator({ a, b, raw, trail, inputMode, onInputModeChan
         </div>
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <StickPane title={a.name} badge="A · ACTIVE" accent={PALETTE.out} profile={a} geometry={geoA} raw={raw} trail={trail} onDrag={onDrag} />
-        <StickPane title={b.name} badge="B · COMPARE" accent={PALETTE.b} profile={b} geometry={geoB} raw={raw} trail={trail} onDrag={onDrag} />
+        <StickPane title={a.name} badge="A" accent={PALETTE.out} profile={a} geometry={geoA} raw={raw} trail={trail} onDrag={onDrag} />
+        <StickPane title={b.name} badge="B" accent={PALETTE.b} profile={b} geometry={geoB} raw={raw} trail={trail} onDrag={onDrag} />
         <DiffFieldCanvas a={a} b={b} raw={raw} onDrag={onDrag} />
       </div>
       <div className="flex items-center gap-2 text-[11px] text-ink-3">

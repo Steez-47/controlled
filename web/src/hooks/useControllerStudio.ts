@@ -263,7 +263,6 @@ export function useControllerStudio() {
         const active = remote.find((p) => p.id === active_profile_id) ?? remote[0];
         setProfile(structuredClone(active));
         setDirty(false);
-        notify(`Daemon connected — ${remote.length} profiles loaded`, 'success');
       } catch (e) {
         notify(`Could not load daemon profiles: ${(e as Error).message}`, 'error');
       }

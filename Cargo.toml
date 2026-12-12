@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "web/src-tauri",
     "crates/controlled-math",
     "crates/controlled-driver",
     "crates/controlled-daemon",

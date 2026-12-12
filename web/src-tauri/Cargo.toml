@@ -1,0 +1,23 @@
+[package]
+name = "controlled-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Controlled gamepad studio"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+controlled-daemon = { path = "../../crates/controlled-daemon" }
+axum = "0.8"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2.14.1"
+tokio = { workspace = true, features = ["process"] }
+serde_json.workspace = true
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
