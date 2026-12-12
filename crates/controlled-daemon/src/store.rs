@@ -8,12 +8,15 @@ use std::path::{Path, PathBuf};
 use controlled_math::presets::{builtin_presets, PRESET_IDS};
 use controlled_math::vdf::slugify;
 use controlled_math::Profile;
+use controlled_watcher::Rule;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct StateFile {
     active_profile_id: Option<String>,
+    #[serde(default)]
+    routes: Vec<Rule>,
     /// Built-in presets the user deleted; never re-seeded.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     dismissed_presets: BTreeSet<String>,
@@ -25,6 +28,8 @@ pub struct ProfileStore {
     root: PathBuf,
     profiles: BTreeMap<String, Profile>,
     active_id: String,
+    routed_id: Option<String>,
+    routes: Vec<Rule>,
     dismissed: BTreeSet<String>,
 }
 
@@ -70,11 +75,12 @@ impl ProfileStore {
             }
         }
 
-        let mut store = Self { root, profiles, active_id: String::new(), dismissed: BTreeSet::new() };
+        let mut store = Self { root, profiles, routes: Vec::new(), routed_id: None, active_id: String::new(), dismissed: BTreeSet::new() };
         let state: StateFile = fs::read_to_string(store.state_path())
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        store.routes = state.routes.into_iter().filter(|r| store.contains(&r.profile)).collect();
         store.dismissed = state.dismissed_presets;
 
         // First boot seeds every built-in; later boots add built-ins introduced
@@ -143,12 +149,35 @@ impl ProfileStore {
     }
 
     pub fn active_id(&self) -> &str {
-        &self.active_id
+        self.routed_id.as_deref().unwrap_or(&self.active_id)
+    }
+
+    pub fn routes(&self) -> &[Rule] {
+        &self.routes
+    }
+
+    pub fn set_routes(&mut self, routes: Vec<Rule>) -> io::Result<()> {
+        let mut seen = BTreeSet::new();
+        for rule in &routes {
+            rule.validate().map_err(|msg| io::Error::new(io::ErrorKind::InvalidInput, msg))?;
+            if !self.contains(&rule.profile) || !seen.insert(rule.process.trim().to_lowercase()) {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "Unknown profile or duplicate application"));
+            }
+        }
+        let old = std::mem::replace(&mut self.routes, routes);
+        self.persist_state().inspect_err(|_| self.routes = old)
+    }
+
+    // Routing never replaces the saved manual selection, even across restarts.
+    pub fn route(&mut self, id: Option<String>) -> Option<Profile> {
+        let previous = self.active_id().to_owned();
+        self.routed_id = id.filter(|id| self.contains(id));
+        (self.active_id() != previous).then(|| self.active())
     }
 
     /// The active profile (falls back to defaults if the store is empty).
     pub fn active(&self) -> Profile {
-        self.profiles.get(&self.active_id).cloned().unwrap_or_default()
+        self.profiles.get(self.active_id()).cloned().unwrap_or_default()
     }
 
     /// Insert or replace a profile and write it to disk.
@@ -175,6 +204,10 @@ impl ProfileStore {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
         }
+        self.routes.retain(|r| r.profile != id);
+        if self.routed_id.as_deref() == Some(id) {
+            self.routed_id = None;
+        }
         let builtin = PRESET_IDS.contains(&id);
         if builtin {
             self.dismissed.insert(id.to_string());
@@ -194,13 +227,14 @@ impl ProfileStore {
             .get(id)
             .cloned()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("profile '{id}' not found")))?;
+        self.routed_id = None;
         self.active_id = id.to_string();
         self.persist_state()?;
         Ok(p)
     }
 
     fn persist_state(&self) -> io::Result<()> {
-        let state = StateFile { active_profile_id: Some(self.active_id.clone()), dismissed_presets: self.dismissed.clone() };
+        let state = StateFile { routes: self.routes.clone(), active_profile_id: Some(self.active_id.clone()), dismissed_presets: self.dismissed.clone() };
         let json = serde_json::to_vec_pretty(&state).map_err(io::Error::other)?;
         Self::write_atomic(&self.state_path(), &json)
     }

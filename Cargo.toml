@@ -8,6 +8,7 @@ members = [
     "crates/controlled-hid",
     "crates/controlled-layers",
     "crates/controlled-cli",
+    "crates/controlled-watcher",
 ]
 
 [workspace.package]
@@ -17,6 +18,7 @@ license = "MIT"
 rust-version = "1.80"
 
 [workspace.dependencies]
+controlled-watcher = { path = "crates/controlled-watcher" }
 controlled-math = { path = "crates/controlled-math" }
 controlled-driver = { path = "crates/controlled-driver" }
 controlled-hid = { path = "crates/controlled-hid" }

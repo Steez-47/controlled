@@ -68,7 +68,7 @@ export function NightlySettings({ nightly: n }: { nightly: ReturnType<typeof use
             {n.busy ? (
               'Checking and installing any newer build…'
             ) : n.ready ? (
-              <span className="text-out">v{n.ready} installed. Reopen Controlled to use it.</span>
+              <span className="text-out">v{n.ready} installed. Quit and reopen Controlled to use it.</span>
             ) : n.error ? (
               <span className="text-dodge">Update failed. {n.error}</span>
             ) : n.last > 0 && n.supported ? (

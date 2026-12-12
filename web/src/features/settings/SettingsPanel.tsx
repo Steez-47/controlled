@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { daemon, type SettingsChange, type SettingsView, type SteamInputReport } from '../../api/daemonClient';
 import { Button, cx, Kbd, Toggle } from '../../components/ui';
 import type { Studio } from '../../hooks/useControllerStudio';
+import { ClosePreference } from '../../components/TitleBar';
+import { ApplicationRoutes } from './ApplicationRoutes';
 import { Card } from '../game-setup/GameSetupPanel';
 
 const errorText = (e: unknown) => {
@@ -111,7 +113,7 @@ export function SettingsPanel({ studio }: { studio: Studio }) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <Card title="Startup" icon={<Power size={13} className="text-out" />}>
+      <Card title="Startup and window" icon={<Power size={13} className="text-out" />}>
         <div>
           <Toggle
             label="Start Controlled when I log in"
@@ -130,7 +132,10 @@ export function SettingsPanel({ studio }: { studio: Studio }) {
           />
           <p className="text-[11.5px] text-ink-3">Keep the studio hidden at startup. Click the app icon to open it.</p>
         </div>
+        {window.controlledDesktop && <ClosePreference />}
       </Card>
+
+      {view.routes && <ApplicationRoutes routes={view.routes} profiles={studio.profiles} busy={busy} save={(routes) => change({ routes })} />}
 
       <Card title="Steam Input" icon={<ShieldCheck size={13} className="text-out" />}>
         <div>

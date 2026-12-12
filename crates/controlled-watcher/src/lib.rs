@@ -195,7 +195,7 @@ pub fn default_scanner() -> Box<dyn ProcessScanner + Send> {
 /// * wildcards `*` / `?` (`Rocket*`): glob against the basename.
 /// * contains `/` or `\` (`rocketleague/Binaries`): substring of the full
 ///   command line, with `\` normalized to `/`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 pub struct Rule {
     pub process: String,
     pub profile: String,

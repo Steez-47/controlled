@@ -250,15 +250,16 @@ export function useControllerStudio() {
       return;
     }
     let cancelled = false;
-    void (async () => {
-      await refreshDriver();
+    let revision = 0;
+    const loadProfiles = async () => {
+      const request = ++revision;
       try {
         let { profiles: remote, active_profile_id } = await daemon.getProfiles();
         if (!remote.length) {
           for (const p of PRESETS) await daemon.createProfile(p).catch(() => undefined);
           ({ profiles: remote, active_profile_id } = await daemon.getProfiles());
         }
-        if (cancelled || !remote.length) return;
+        if (cancelled || request !== revision || !remote.length) return;
         setProfiles(remote);
         const active = remote.find((p) => p.id === active_profile_id) ?? remote[0];
         setProfile(structuredClone(active));
@@ -266,10 +267,14 @@ export function useControllerStudio() {
       } catch (e) {
         notify(`Could not load daemon profiles: ${(e as Error).message}`, 'error');
       }
-    })();
+    };
+    void refreshDriver();
+    void loadProfiles();
+    const offRoute = daemon.onRoute(() => void loadProfiles());
     const t = window.setInterval(() => void refreshDriver(), 5000);
     return () => {
       cancelled = true;
+      offRoute();
       window.clearInterval(t);
     };
   }, [connected, refreshDriver, notify]);
@@ -395,7 +400,7 @@ export function useControllerStudio() {
     if (pushTimer.current !== undefined) return;
     pushTimer.current = window.setTimeout(() => {
       pushTimer.current = undefined;
-      if (pendingPush.current) daemon.send({ type: 'update_active_profile', profile: pendingPush.current });
+      if (pendingPush.current) daemon.send({ type: 'update_active_profile', profile: pendingPush.current, only_if_active: true });
       pendingPush.current = null;
     }, 30);
   }, []);

@@ -266,8 +266,9 @@ Base URL: `http://127.0.0.1:47321` (env: `CONTROLLED_PORT`, default `47321`).
   `launch_options` is the full Steam launch-option string (`SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x045e/0x028e … %command%`).
 - `POST /api/game-setup/apply` -> body `{ "restart_steam": false, "disable_steam_input": true }` -> writes the launch options (and `UseSteamControllerConfig "0"`) into every Steam account's `localconfig.vdf` that owns the game, with a timestamped backup. `409` if Steam or the game is running (unless `restart_steam`, which runs `steam -shutdown`, writes, and starts Steam again). Returns `{ status, result: { updated[], backups[], launch_options, steam_restarted }, report }`.
   `report.proton_hook` is true when every Proton install carries the controller hook below, which makes launch options unnecessary.
-- `GET /api/settings` -> `{ launch_at_login, autostart_supported, start_in_background, disable_steam_input, steam: { steam_found, steam_running, flatpak, proton: [{ name, installed }], games: [{ app_id, name, steam_input_off }], pending, running_games: [{ app_id, name, physical_nodes[] }], errors[] } }`.
-- `PUT /api/settings` -> any subset of `{ launch_at_login, start_in_background, disable_steam_input }`; unknown keys are `422`. Applies immediately and returns the same shape as `GET`. `disable_steam_input` (default `true`) manages a block in each Proton `user_settings.py`, writes per-game `UseSteamControllerConfig "0"` while Steam is closed (the daemon retries every 5 s), and keeps guide-button chords off the virtual pad for Sony / Nintendo controllers.
+- `GET /api/settings` -> `{ launch_at_login, autostart_supported, start_in_background, disable_steam_input, routes: [{ process, profile }] | null, steam: { steam_found, steam_running, flatpak, proton: [{ name, installed }], games: [{ app_id, name, steam_input_off }], pending, running_games: [{ app_id, name, physical_nodes[] }], errors[] } }`.
+- `PUT /api/settings` -> any subset of `{ launch_at_login, start_in_background, disable_steam_input, routes }`; unknown keys are `422`. Applies immediately and returns the same shape as `GET`. `disable_steam_input` (default `true`) manages a block in each Proton `user_settings.py`, writes per-game `UseSteamControllerConfig "0"` while Steam is closed (the daemon retries every 5 s), and keeps guide-button chords off the virtual pad for Sony / Nintendo controllers.
+  On Linux, `routes` is an ordered list of executable patterns and existing profile IDs. The first running match overrides the saved selection temporarily. An empty array disables routing. Blank patterns, duplicate patterns and missing profiles return `400`. Other platforms report `null`.
 - `POST /api/steam-input/restart` -> body `{ "confirm": true }` -> exits Steam, writes pending per-game settings, starts Steam again. `409` while a Steam game runs.
 
 ### WebSocket Telemetry (`ws://127.0.0.1:47321/ws/telemetry`)
@@ -302,6 +303,8 @@ Server -> Client frame:
 }
 ```
 
+A server message `{ "type": "profile_routed" }` signals an automatic change. Refresh `GET /api/profiles` to get the current selection.
+
 Client -> Server messages over the same WebSocket (low-latency live tuning):
 - `{ "type": "set_simulator_input", "left_x": 0.4, "left_y": 0.8, "right_x": 0.0, "right_y": 0.0, "left_trigger": 0.0, "right_trigger": 0.0 }`
-- `{ "type": "update_active_profile", "profile": { ...Profile... } }`
+- `{ "type": "update_active_profile", "profile": { ...Profile... } }` accepts optional `only_if_active: true` to save delayed edits without reactivating a previous profile.

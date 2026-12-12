@@ -156,6 +156,7 @@ button, select { transition: color .15s, background-color .15s, border-color .15
 option { background: var(--color-panel-2); color: var(--color-ink); }
 svg.lucide { flex-shrink: 0; stroke-width: 1.8; }
 .dot { display: inline-block; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; }
+#root:has(> [data-titlebar]) { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .shell { --gutter: clamp(16px, 1.85vw, 32px); display: grid; grid-template-columns: 226px minmax(0, 1fr); height: 100%; }
 .sidebar {
   background: #15151b; border-right: 1px solid var(--color-line);

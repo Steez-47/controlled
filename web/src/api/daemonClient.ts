@@ -89,7 +89,13 @@ export interface SteamInputReport {
   errors: string[];
 }
 
+export interface ApplicationRoute {
+  process: string;
+  profile: string;
+}
+
 export interface SettingsView {
+  routes?: ApplicationRoute[] | null;
   launch_at_login: boolean;
   autostart_supported: boolean;
   start_in_background: boolean;
@@ -97,7 +103,7 @@ export interface SettingsView {
   steam: SteamInputReport;
 }
 
-export type SettingsChange = Partial<Pick<SettingsView, 'launch_at_login' | 'start_in_background' | 'disable_steam_input'>>;
+export type SettingsChange = Partial<Pick<SettingsView, 'routes' | 'launch_at_login' | 'start_in_background' | 'disable_steam_input'>>;
 
 export type DriftLevel = 'off' | 'light' | 'medium' | 'strong' | 'maximum' | 'custom';
 
@@ -153,7 +159,7 @@ export type ConnectionState = 'connecting' | 'connected' | 'offline';
 
 export type ClientMessage =
   | ({ type: 'set_simulator_input' } & RawInput)
-  | { type: 'update_active_profile'; profile: Profile };
+  | { type: 'update_active_profile'; profile: Profile; only_if_active?: boolean };
 
 export class DaemonError extends Error {
   constructor(
@@ -193,6 +199,7 @@ export class DaemonClient {
   private stopped = true;
   private retryTimer: number | undefined;
   private backoff = 1000;
+  private routeListeners = new Set<() => void>();
   private frameListeners = new Set<(f: TelemetryFrame) => void>();
   private stateListeners = new Set<(s: ConnectionState, health: Health | null) => void>();
   health: Health | null = null;
@@ -270,6 +277,11 @@ export class DaemonClient {
 
   get connectionState() {
     return this.state;
+  }
+
+  onRoute(fn: () => void) {
+    this.routeListeners.add(fn);
+    return () => this.routeListeners.delete(fn);
   }
 
   onFrame(fn: (f: TelemetryFrame) => void) {
@@ -359,7 +371,9 @@ export class DaemonClient {
       } catch {
         return;
       }
-      if (msg && typeof msg === 'object' && (msg as { type?: string }).type === 'telemetry') {
+      if (!msg || typeof msg !== 'object' || !('type' in msg)) return;
+      if (msg.type === 'profile_routed') this.routeListeners.forEach((fn) => fn());
+      if (msg.type === 'telemetry') {
         const f = msg as TelemetryFrame;
         this.frameListeners.forEach((fn) => fn(f));
       }

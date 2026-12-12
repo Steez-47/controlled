@@ -13,6 +13,7 @@ name = "controlled-daemon"
 path = "src/main.rs"
 
 [dependencies]
+controlled-watcher.workspace = true
 controlled-math.workspace = true
 controlled-driver.workspace = true
 controlled-hid.workspace = true

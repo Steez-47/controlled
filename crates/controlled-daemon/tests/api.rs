@@ -454,3 +454,58 @@ async fn anti_drift_settings_apply_and_persist() {
     assert_eq!(reopened.engine().anti_drift().left.rest_radius, 0.5);
     reopened.shutdown().await;
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn application_routes_follow_process_priority_and_restore_manual_profile() {
+    use std::os::unix::process::CommandExt;
+    use std::process::Command;
+
+    async fn wait_for(state: &AppState, id: &str) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+        while state.engine().profile().id != id {
+            assert!(tokio::time::Instant::now() < deadline, "expected active profile {id}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(state.store().active_id(), id);
+    }
+
+    let (state, app) = setup("routing");
+    let rocket = format!("RocketLeague-{}.exe", std::process::id());
+    let track = format!("Trackmania-{}.exe", std::process::id());
+    let rules = json!([
+        {"process": rocket, "profile": "axial-cross"},
+        {"process": track, "profile": "aerial-precision"}
+    ]);
+    let (status, body) = call(&app, Method::PUT, "/api/settings", Some(json!({"routes": rules}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["routes"], rules);
+    let (status, _) = call(&app, Method::PUT, "/api/settings", Some(json!({
+        "routes": [{"process": "bad", "profile": "missing"}]
+    }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let mut lower = Command::new("sleep").arg0(track).arg("30").spawn().unwrap();
+    wait_for(&state, "aerial-precision").await;
+    let mut higher = Command::new("sleep").arg0(rocket).arg("30").spawn().unwrap();
+    wait_for(&state, "axial-cross").await;
+    let root = state.store().root().to_owned();
+    let mut late_edit = state.store().get("aerial-precision").unwrap().clone();
+    late_edit.name = "Late edit".into();
+    controlled_daemon::ws::apply_client_message(&state, &json!({
+        "type": "update_active_profile", "only_if_active": true, "profile": late_edit
+    }).to_string()).unwrap();
+    assert_eq!(state.engine().profile().id, "axial-cross");
+    let persisted = controlled_daemon::store::ProfileStore::open(root).unwrap();
+    assert_eq!(persisted.get("aerial-precision").unwrap().name, "Late edit");
+    assert_eq!(persisted.active_id(), "steam-square");
+    assert_eq!(serde_json::to_value(persisted.routes()).unwrap(), rules);
+    higher.kill().unwrap();
+    higher.wait().unwrap();
+    wait_for(&state, "aerial-precision").await;
+    lower.kill().unwrap();
+    lower.wait().unwrap();
+    wait_for(&state, "steam-square").await;
+    state.store().delete("axial-cross").unwrap();
+    assert_eq!(state.store().routes().len(), 1);
+    state.shutdown().await;
+}

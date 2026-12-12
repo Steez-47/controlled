@@ -7,6 +7,7 @@
 pub mod api;
 pub mod drift;
 pub mod game_setup;
+mod routing;
 pub mod settings;
 pub mod steam_input;
 pub mod store;
@@ -83,9 +84,10 @@ impl Host {
 }
 
 /// A partial update from `PUT /api/settings`.
-#[derive(Debug, Default, Clone, Copy, serde::Deserialize)]
+#[derive(Debug, Default, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SettingsChange {
+    pub routes: Option<Vec<controlled_watcher::Rule>>,
     pub launch_at_login: Option<bool>,
     pub start_in_background: Option<bool>,
     pub disable_steam_input: Option<bool>,
@@ -149,6 +151,7 @@ pub fn find_web_dist() -> Option<PathBuf> {
 struct Inner {
     engine: Engine,
     store: Mutex<ProfileStore>,
+    route_tx: watch::Sender<()>,
     /// Debounced persistence of live-tuned profiles (WS `update_active_profile`).
     persist_tx: watch::Sender<Option<Profile>>,
     shutdown_rx: watch::Receiver<bool>,
@@ -185,6 +188,7 @@ impl AppState {
             inner: Arc::new(Inner {
                 engine,
                 store: Mutex::new(store),
+                route_tx: watch::channel(()).0,
                 persist_tx,
                 shutdown_rx,
                 shutdown_tx,
@@ -195,6 +199,8 @@ impl AppState {
             }),
         };
         state.spawn_persister(persist_rx);
+        #[cfg(target_os = "linux")]
+        state.spawn_routing();
         Ok(state)
     }
 
@@ -240,6 +246,9 @@ impl AppState {
 
     /// Persist and apply a settings change. Blocking.
     pub fn change_settings(&self, change: SettingsChange) -> std::io::Result<()> {
+        if let Some(routes) = change.routes {
+            self.store().set_routes(routes)?;
+        }
         if let Some(on) = change.launch_at_login {
             settings::set_autostart(&self.inner.autostart_dir, &settings::current_exe()?, on)?;
         }
