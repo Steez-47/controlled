@@ -51,57 +51,52 @@ fn supports_updates(app: &tauri::AppHandle) -> bool {
     false
 }
 
-// The release repository is private. Keep authentication in GitHub CLI and
-// never pass a token, arbitrary URL or process arguments through IPC.
-async fn release_asset(name: &str) -> Result<Vec<u8>, String> {
-    let mut gh = tokio::process::Command::new("gh");
-    gh.args([
-        "release",
-        "download",
-        "nightly",
-        "--repo",
-        "github.com/Steez-47/controlled",
-        "--pattern",
-        name,
-        "--output",
-        "-",
-    ])
-    .env("GH_PROMPT_DISABLED", "1")
-    .env("GH_NO_UPDATE_NOTIFIER", "1")
-    .stdin(std::process::Stdio::null())
-    .kill_on_drop(true);
-    let result = tokio::time::timeout(Duration::from_secs(180), gh.output())
-        .await
-        .map_err(|_| "The nightly download timed out.")?
-        .map_err(|e| format!("Could not start GitHub CLI (gh). {e}"))?;
-    if !result.status.success() {
-        return Err("No accessible nightly release. Check that a build has been published and gh is signed in with access to Steez-47/controlled.".into());
-    }
-    Ok(result.stdout)
+const NIGHTLY_FEED: &str =
+    "https://github.com/Steez-47/controlled/releases/download/nightly/latest.json";
+
+fn expected_asset(version: &str, nightly: bool) -> String {
+    let tag = if nightly {
+        "nightly".to_owned()
+    } else {
+        format!("v{version}")
+    };
+    format!(
+        "https://github.com/Steez-47/controlled/releases/download/{tag}/Controlled-x86_64.AppImage"
+    )
 }
 
-// The webview never selects an endpoint, a key or an installer path. Keep a
-// staged version across webview reloads until the next process starts.
+// Only the channel crosses IPC. The stable feed and trusted key live in tauri.conf.json.
+// Keep the staged version across webview reloads until the next process starts.
 #[tauri::command]
-async fn install_nightly(
+async fn install_update(
     app: tauri::AppHandle,
     staged: tauri::State<'_, Mutex<Option<String>>>,
+    nightly: bool,
 ) -> Result<Option<String>, String> {
     if !supports_updates(&app) {
-        return Err("Nightlies require the Linux x86_64 AppImage.".into());
+        return Err("Updates require the Linux x86_64 AppImage.".into());
     }
     let mut version = staged.lock().await;
     if version.is_none() {
-        let manifest = serde_json::from_slice(&release_asset("latest.json").await?)
-            .map_err(|_| "The nightly manifest is invalid.")?;
-        let updater = app.updater().map_err(|e| e.to_string())?;
-        if let Some(update) = updater
-            .restore_update(manifest)
-            .map_err(|e| e.to_string())?
-        {
-            let bytes = release_asset("Controlled-x86_64.AppImage").await?;
-            // Tauri verifies the signature and signed version before replacement.
-            update.install(bytes).map_err(|e| e.to_string())?;
+        let mut builder = app.updater_builder().timeout(Duration::from_secs(30));
+        if nightly {
+            builder = builder
+                .endpoints(vec![tauri::Url::parse(NIGHTLY_FEED).unwrap()])
+                .map_err(|e| e.to_string())?;
+        }
+        let updater = builder.build().map_err(|e| e.to_string())?;
+        if let Some(mut update) = updater.check().await.map_err(|e| e.to_string())? {
+            if update.download_url.as_str() != expected_asset(&update.version, nightly)
+                || (!nightly && update.version.contains('-'))
+            {
+                return Err("Unexpected GitHub release for this update channel.".into());
+            }
+            update.timeout = Some(Duration::from_secs(600));
+            // Tauri checks the signature and signed version before replacing the AppImage.
+            update
+                .download_and_install(|_, _| {}, || {})
+                .await
+                .map_err(|e| e.to_string())?;
             *version = Some(update.version);
         }
     }
@@ -122,7 +117,7 @@ fn main() -> tauri::Result<()> {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Mutex::new(None::<String>))
-        .invoke_handler(tauri::generate_handler![install_nightly])
+        .invoke_handler(tauri::generate_handler![install_update])
         .setup(|app| {
             let mut config = DaemonConfig::from_env();
             config.bind.set_ip(Ipv4Addr::LOCALHOST.into());

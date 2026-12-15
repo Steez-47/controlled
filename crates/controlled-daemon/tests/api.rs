@@ -48,7 +48,7 @@ async fn health() {
     let (st, v) = call(&app, Method::GET, "/api/health", None).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(v["status"], "ok");
-    assert_eq!(v["version"], "0.1.0");
+    assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(v["os"], std::env::consts::OS);
     state.shutdown().await;
 }

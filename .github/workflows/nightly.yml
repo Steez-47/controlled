@@ -1,14 +1,19 @@
-name: Controlled nightly
+name: Controlled releases
 
 on:
   workflow_dispatch:
+    inputs:
+      stable:
+        description: Create a draft stable release for the current workspace version
+        type: boolean
+        default: false
   schedule:
     - cron: '17 13 * * *'
 
 permissions:
   contents: write
 
-concurrency: controlled-nightly
+concurrency: controlled-releases
 
 jobs:
   linux:
@@ -47,21 +52,41 @@ jobs:
         if: steps.changes.outputs.skip != 'true'
         working-directory: web
         env:
+          STABLE: ${{ inputs.stable }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          : "${TAURI_SIGNING_PRIVATE_KEY:?Configure the Controlled nightly signing key}"
-          version="0.2.0-nightly.$(date -u +%Y%m%d%H%M%S)"
+          : "${TAURI_SIGNING_PRIVATE_KEY:?Configure the Controlled signing key}"
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name=="controlled-desktop").version')"
+          if [[ "$STABLE" == true ]]; then
+            tag="v$version"
+          else
+            tag=nightly
+            version="${version%.*}.$((${version##*.} + 1))-nightly.$(date -u +%Y%m%d%H%M%S)"
+          fi
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
           npm run desktop:build -- --config "{\"version\":\"$version\",\"bundle\":{\"createUpdaterArtifacts\":true}}"
           cd ../target/release/bundle/appimage
           mv ./*.AppImage Controlled-x86_64.AppImage
-          signature=$(cat ./*.AppImage.sig)
+          mv ./*.AppImage.sig Controlled-x86_64.AppImage.sig
+          sha256sum Controlled-x86_64.AppImage > SHA256SUMS
+          signature=$(cat Controlled-x86_64.AppImage.sig)
           test -n "$signature"
           jq -n --arg version "$version" --arg signature "$signature" \
-            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/nightly/Controlled-x86_64.AppImage" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/Controlled-x86_64.AppImage" \
             '{version: $version, platforms: {"linux-x86_64": {url: $url, signature: $signature}}}' > latest.json
+      - name: Draft stable release
+        if: inputs.stable
+        working-directory: target/release/bundle/appimage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "Controlled $RELEASE_TAG" --generate-notes \
+            Controlled-x86_64.AppImage Controlled-x86_64.AppImage.sig SHA256SUMS latest.json
       - name: Publish nightly
-        if: steps.changes.outputs.skip != 'true'
+        if: "!inputs.stable && steps.changes.outputs.skip != 'true'"
         working-directory: target/release/bundle/appimage
         env:
           GH_TOKEN: ${{ github.token }}

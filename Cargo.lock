@@ -707,7 +707,7 @@ dependencies = [
 
 [[package]]
 name = "controlled-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -734,7 +734,7 @@ dependencies = [
 
 [[package]]
 name = "controlled-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "controlled-daemon",
@@ -750,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "controlled-driver"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-swap",
  "controlled-math",
@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "controlled-math"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -794,7 +794,7 @@ dependencies = [
 
 [[package]]
 name = "controlled-watcher"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]

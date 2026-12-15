@@ -14,7 +14,7 @@ import { SettingsPanel } from './features/settings/SettingsPanel';
 import { useControllerStudio, type StickId } from './hooks/useControllerStudio';
 import type { Profile } from './math/types';
 
-import { NightlySettings, useNightly } from './features/settings/Nightly';
+import { UpdateSettings, useUpdates } from './features/settings/Updates';
 
 export default function App() {
   const studio = useControllerStudio();
@@ -80,7 +80,7 @@ export default function App() {
   const gameDuplicate = !!studio.gameSetup?.game_running && verdict.tone === 'error';
 
   const frame = studio.snapshot.frame;
-  const nightly = useNightly();
+  const updates = useUpdates();
 
   return (
     <div className="shell">
@@ -91,7 +91,7 @@ export default function App() {
         onDriver={() => setDriverOpen(true)}
         setupDot={setupDot}
         focus={focus}
-        updateReady={!!nightly.ready}
+        updateReady={!!updates.ready}
       />
       <div className="workspace">
         <Header studio={studio} mode={mode} onOpenVdf={() => setVdfOpen(true)} />
@@ -172,7 +172,7 @@ export default function App() {
 
         {mode === 'settings' && (
           <main className="scroll-thin subpage" key={mode}>
-            <NightlySettings nightly={nightly} />
+            <UpdateSettings updates={updates} />
             <SettingsPanel studio={studio} />
           </main>
         )}

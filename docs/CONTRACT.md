@@ -231,7 +231,7 @@ All field names use `snake_case`.
 Base URL: `http://127.0.0.1:47321` (env: `CONTROLLED_PORT`, default `47321`).
 
 ### REST Endpoints
-- `GET /api/health` -> `{ "status": "ok", "version": "0.1.0", "os": "linux" }`
+- `GET /api/health` -> `{ "status": "ok", "version": "0.2.0", "os": "linux" }`
 - `GET /api/driver/status` ->
   ```json
   {
